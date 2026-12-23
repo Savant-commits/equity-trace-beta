@@ -7,6 +7,7 @@ const root = new URL('../', import.meta.url);
 const helperSource = await readFile(new URL('public/user-storage.js', root), 'utf8');
 const journalSource = await readFile(new URL('journal.html', root), 'utf8');
 const supabaseSource = await readFile(new URL('supabase.js', root), 'utf8');
+const reloadModule = await import(new URL('public/cloud-reload.js', root));
 
 class MockStorage {
   constructor(entries = []) { this.data = new Map(entries); }
@@ -38,6 +39,15 @@ function migrationSource() {
   const end = supabaseSource.lastIndexOf('}', convenience);
   assert.ok(start >= 0 && end > start);
   return supabaseSource.slice(start, end + 1);
+}
+
+function normalizedTradeForTest(trade) {
+  const normalized = {};
+  Object.keys(trade || {}).sort().forEach(key => {
+    if (['_uuid', '_neverSynced', 'neverSynced', '_syncStatus', '_client_uuid', '_collision_resolved', '_original_id'].includes(key)) return;
+    normalized[key] = trade[key];
+  });
+  return normalized;
 }
 
 test('two users on one browser see only their own scoped cache', () => {
@@ -361,5 +371,62 @@ test('cloud reload keeps colliding local trade distinct and stable across reruns
   assert.ok(localResult);
   const images = JSON.parse(context.localStorage.getItem('et-trade-images'));
   assert.deepEqual(images[String(localResult.id)].map(image => image.id), ['local-image']);
+});
+
+test('real reload: local trade with UUID missing from cloud is deleted and not uploaded', async () => {
+  const localTrade = { id: 12, _uuid: 'deleted-uuid', symbol: 'ES', pnl: 25, neverSynced: false };
+  const saveCalls = [];
+  const result = await reloadModule.reloadAppDataFromSupabase({
+    getUser: async () => ({ id: 'user-a' }),
+    loadTrades: async () => [],
+    loadAccounts: async () => [],
+    loadPlaybooks: async () => [],
+    saveAllTrades: async trades => saveCalls.push(trades),
+  }, {
+    getScope: () => 'user-a',
+    preserveCurrentCache() { return true; },
+  }, [localTrade], [], [], { warn() {}, log() {}, error() {} });
+  assert.deepEqual(result.visibleTrades, []);
+  assert.equal(saveCalls.length, 0);
+});
+
+test('real reload: no-UUID local trade matching cloud id and content shows once', async () => {
+  const localTrade = { id: 12, symbol: 'ES', pnl: 25, date: '2026-12-23', neverSynced: false };
+  const cloudTrade = { id: 12, _uuid: 'cloud-uuid', symbol: 'ES', pnl: 25, date: '2026-12-23' };
+  const saveCalls = [];
+  const result = await reloadModule.reloadAppDataFromSupabase({
+    getUser: async () => ({ id: 'user-a' }),
+    loadTrades: async () => [cloudTrade],
+    loadAccounts: async () => [],
+    loadPlaybooks: async () => [],
+    saveAllTrades: async trades => saveCalls.push(trades),
+  }, {
+    getScope: () => 'user-a',
+    preserveCurrentCache() { return true; },
+  }, [localTrade], [], [], { warn() {}, log() {}, error() {} });
+  assert.equal(result.visibleTrades.length, 1);
+  assert.equal(result.visibleTrades[0]._uuid, 'cloud-uuid');
+  assert.equal(saveCalls.length, 0);
+  assert.deepEqual(normalizedTradeForTest(result.visibleTrades[0]), normalizedTradeForTest(cloudTrade));
+});
+
+test('real reload twice is deterministic for colliding unsynced trade', async () => {
+  const sb = {
+    getUser: async () => ({ id: 'user-a' }),
+    loadTrades: async () => [{ id: 7, _uuid: 'cloud-7', symbol: 'ES', pnl: 40 }],
+    loadAccounts: async () => [],
+    loadPlaybooks: async () => [],
+  };
+  const storage = {
+    getScope: () => 'user-a',
+    preserveCurrentCache() { return true; },
+    remapTradeImages() {},
+  };
+  const localTrade = { id: 7, symbol: 'NQ', pnl: -25, neverSynced: true };
+  const first = await reloadModule.reloadAppDataFromSupabase(sb, storage, [localTrade], [], [], { warn() {}, log() {}, error() {} });
+  const second = await reloadModule.reloadAppDataFromSupabase(sb, storage, first.visibleTrades, [], [], { warn() {}, log() {}, error() {} });
+  assert.equal(first.visibleTrades.length, 2);
+  assert.equal(second.visibleTrades.length, 2);
+  assert.deepEqual(second.visibleTrades.map(trade => trade.id).sort((a, b) => a - b), first.visibleTrades.map(trade => trade.id).sort((a, b) => a - b));
 });
 
