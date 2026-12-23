@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const root = new URL('../', import.meta.url);
 const helperSource = await readFile(new URL('public/user-storage.js', root), 'utf8');
 const journalSource = await readFile(new URL('journal.html', root), 'utf8');
+const supabaseSource = await readFile(new URL('supabase.js', root), 'utf8');
 
 class MockStorage {
   constructor(entries = []) { this.data = new Map(entries); }
@@ -16,18 +17,27 @@ class MockStorage {
   get length() { return this.data.size; }
 }
 
-function makeStorageContext(entries = []) {
-  const localStorage = new MockStorage(entries);
+function makeStorageContext(entries = [], options = {}) {
+  const StorageClass = options.StorageClass || class LocalStorage extends MockStorage {};
+  const localStorage = new StorageClass(entries);
   const window = { localStorage };
   const context = vm.createContext({
-    Storage: MockStorage,
+    Storage: StorageClass,
     window,
     encodeURIComponent,
-    Date,
+    Date: options.DateImpl || Date,
     console,
   });
   vm.runInContext(helperSource, context);
   return { context, window, localStorage };
+}
+
+function migrationSource() {
+  const start = supabaseSource.indexOf('async function migrateLocalStorageToSupabase() {');
+  const convenience = supabaseSource.indexOf('//  CONVENIENCE: expose on window', start);
+  const end = supabaseSource.lastIndexOf('}', convenience);
+  assert.ok(start >= 0 && end > start);
+  return supabaseSource.slice(start, end + 1);
 }
 
 test('two users on one browser see only their own scoped cache', () => {
@@ -58,6 +68,94 @@ test('first local-only activation keeps legacy data and copies it into local sco
   const refreshedBackup = window.ETUserStorage.getUnownedData('user-a');
   assert.equal(refreshedBackup.local.tradingJournalTrades, latestTrades);
   assert.ok([...localStorage.data.keys()].some(key => key.startsWith('et:unowned-user-data-backup:v1:archive:')));
+});
+
+test('accepting legacy upload after a decline still uploads old records over an empty user cache', async () => {
+  const oldTrades = '[{"id":"old-unsynced"}]';
+  const { context, window, localStorage } = makeStorageContext([['tradingJournalTrades', oldTrades]]);
+  window.ETUserStorage.activate('user-a');
+  localStorage.setItem('tradingJournalTrades', '[]');
+  const confirmations = [false, true];
+  const uploaded = [];
+  Object.assign(window, { confirm: () => confirmations.shift() });
+  Object.assign(context, {
+    localStorage,
+    sbGetUser: async () => ({ id: 'user-a' }),
+    sbSaveAllAccounts: async () => {},
+    sbSaveAllTrades: async trades => uploaded.push(...trades),
+    sbSavePlaybooks: async () => {},
+    sbSetSetting: async () => {},
+    JSON,
+  });
+  vm.runInContext(migrationSource(), context);
+  await vm.runInContext('migrateLocalStorageToSupabase()', context);
+  assert.deepEqual(uploaded, []);
+  localStorage.setItem('tradingJournalTrades', '[]');
+  await vm.runInContext('migrateLocalStorageToSupabase()', context);
+  assert.deepEqual(uploaded.map(trade => trade.id), ['old-unsynced']);
+});
+
+test('theme, accent, and PWA dismissal remain device-scoped even when signed out', () => {
+  const { window, localStorage } = makeStorageContext();
+  for (const [key, value] of [['et-theme', 'light'], ['et-accent', 'blue'], ['pwa-dismissed', '1']]) {
+    localStorage.setItem(key, value);
+    assert.equal(localStorage.getItem(key), value);
+    assert.equal(localStorage.getItem(`et:user:user-a:${key}`), null);
+  }
+  window.ETUserStorage.activate('user-a');
+  assert.equal(localStorage.getItem('et-theme'), 'light');
+  assert.equal(localStorage.getItem('et-accent'), 'blue');
+  assert.equal(localStorage.getItem('pwa-dismissed'), '1');
+});
+
+test('cache backups stay bounded and backup quota failures do not block cloud loads or erase local trades', async () => {
+  let now = 1;
+  const DateImpl = class extends Date { static now() { return now++; } };
+  class QuotaStorage extends MockStorage {
+    setItem(key, value) {
+      if (String(key).includes(':cache-backup:')) throw new Error('QuotaExceededError');
+      super.setItem(key, value);
+    }
+  }
+  const bounded = makeStorageContext([], { DateImpl });
+  bounded.window.ETUserStorage.activate('user-a');
+  for (let i = 0; i < 8; i++) {
+    bounded.localStorage.setItem('tradingJournalTrades', JSON.stringify([{ id: i }]));
+    bounded.window.ETUserStorage.preserveCurrentCache();
+  }
+  const backups = [...bounded.localStorage.data.keys()].filter(key => key.startsWith('et:user:user-a:cache-backup:'));
+  assert.ok(backups.length <= 3, `expected at most 3 cache backups, found ${backups.length}`);
+
+  const localTrade = { id: 'only-copy', symbol: 'ES' };
+  const quota = makeStorageContext([], { StorageClass: QuotaStorage });
+  quota.window.ETUserStorage.activate('user-a');
+  quota.localStorage.setItem('tradingJournalTrades', JSON.stringify([localTrade]));
+  let loadCalls = 0;
+  quota.window.SB = {
+    getUser: async () => ({ id: 'user-a' }),
+    loadTrades: async () => { loadCalls++; return []; },
+    loadAccounts: async () => [],
+    loadPlaybooks: async () => [],
+  };
+  quota.window.TRADES = [localTrade];
+  quota.window.filteredTrades = [localTrade];
+  quota.window.ACCOUNTS = [];
+  quota.context.localStorage = quota.localStorage;
+  quota.context.Promise = Promise;
+  quota.context.console = { error() {}, warn() {} };
+  quota.context.renderTrades = () => {};
+  quota.context.populateDashboard = () => {};
+  quota.context.renderAccountsPage = () => {};
+  quota.context.refreshAdvAnalytics = () => {};
+  quota.context.saveTradesToStorage = () => quota.localStorage.setItem('tradingJournalTrades', JSON.stringify(quota.window.TRADES));
+  quota.context.saveAccounts = () => {};
+  quota.context.setPbList = () => {};
+  vm.runInContext(journalSource.slice(journalSource.indexOf('async function reloadAppDataFromSupabase() {'), journalSource.indexOf('/*', journalSource.indexOf('async function reloadAppDataFromSupabase() {'))), quota.context);
+  await vm.runInContext('reloadAppDataFromSupabase()', quota.context);
+  assert.equal(loadCalls, 1);
+  const retainedTrades = JSON.parse(quota.localStorage.getItem('tradingJournalTrades'));
+  assert.equal(retainedTrades[0].id, localTrade.id);
+  assert.equal(retainedTrades[0]._syncStatus, 'unsynced');
 });
 
 test('failed cloud load retains the active user cache instead of replacing it with empty data', async () => {
@@ -109,8 +207,8 @@ test('successful empty cloud result replaces cached collections with empty colle
         loadPlaybooks: async () => [],
       },
       ETUserStorage: { getScope: () => 'user-a', preserveCurrentCache() {} },
-      TRADES: [{ id: 'cached' }],
-      filteredTrades: [{ id: 'cached' }],
+      TRADES: [{ id: 'cached', _uuid: 'cached-uuid' }],
+      filteredTrades: [{ id: 'cached', _uuid: 'cached-uuid' }],
       ACCOUNTS: [{ id: 'cached-account' }],
     },
     localStorage: new MockStorage(),
@@ -123,6 +221,37 @@ test('successful empty cloud result replaces cached collections with empty colle
   await vm.runInContext('reloadAppDataFromSupabase()', context);
   assert.deepEqual(Array.from(context.window.TRADES), []);
   assert.deepEqual(Array.from(context.window.ACCOUNTS), []);
+});
+
+test('cloud refresh keeps local trades missing from the cloud and marks them unsynced', async () => {
+  const start = journalSource.indexOf('async function reloadAppDataFromSupabase() {');
+  const end = journalSource.indexOf('/*', start);
+  const source = journalSource.slice(start, end);
+  const localTrade = { id: 'local-only', symbol: 'NQ' };
+  const cloudTrade = { id: 'remote', _uuid: 'uuid-remote', symbol: 'ES' };
+  const context = vm.createContext({
+    window: {
+      SB: {
+        getUser: async () => ({ id: 'user-a' }),
+        loadTrades: async () => [cloudTrade],
+        loadAccounts: async () => [],
+        loadPlaybooks: async () => [],
+      },
+      ETUserStorage: { getScope: () => 'user-a', preserveCurrentCache() {} },
+      TRADES: [localTrade],
+      filteredTrades: [localTrade],
+      ACCOUNTS: [],
+    },
+    localStorage: new MockStorage(),
+    Promise,
+    console,
+    renderTrades() {}, populateDashboard() {}, renderAccountsPage() {}, refreshAdvAnalytics() {},
+    saveTradesToStorage() {}, saveAccounts() {}, setPbList() {},
+  });
+  vm.runInContext(source, context);
+  await vm.runInContext('reloadAppDataFromSupabase()', context);
+  assert.deepEqual(Array.from(context.window.TRADES, trade => trade.id), ['remote', 'local-only']);
+  assert.equal(context.window.TRADES.find(trade => trade.id === 'local-only')._syncStatus, 'unsynced');
 });
 
 test('failed sign-out reports the error and clears in-memory user state', async () => {

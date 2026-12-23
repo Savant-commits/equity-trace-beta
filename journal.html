@@ -5139,13 +5139,25 @@ async function reloadAppDataFromSupabase() {
   try {
     const user = await window.SB.getUser();
     if (!user || window.ETUserStorage?.getScope() !== user.id) return;
-    window.ETUserStorage?.preserveCurrentCache();
+    const localTrades = Array.isArray(window.TRADES) ? [...window.TRADES] : [];
+    try {
+      if (window.ETUserStorage?.preserveCurrentCache() === false) {
+        console.warn('User cache backup skipped; retaining unsynced local records in memory.');
+      }
+    } catch (backupError) {
+      console.warn('User cache backup failed; continuing with cloud load:', backupError);
+    }
     const [trades, accounts, playbooks] = await Promise.all([
       window.SB.loadTrades(),
       window.SB.loadAccounts(),
       window.SB.loadPlaybooks()
     ]);
     if (window.ETUserStorage?.getScope() !== user.id) return;
+    const cloudTradeIds = new Set(trades.map(trade => String(trade.id)));
+    const unsyncedTrades = localTrades
+      .filter(trade => !trade._uuid && !cloudTradeIds.has(String(trade.id)))
+      .map(trade => ({ ...trade, _syncStatus: 'unsynced' }));
+    const visibleTrades = [...trades, ...unsyncedTrades];
 
     {
       const existingAvatars = {};
@@ -5166,8 +5178,8 @@ async function reloadAppDataFromSupabase() {
       if (typeof saveAccounts === 'function') saveAccounts(false);
     }
 
-    window.TRADES = trades;
-    window.filteredTrades = [...trades];
+    window.TRADES = visibleTrades;
+    window.filteredTrades = [...visibleTrades];
     if (typeof saveTradesToStorage === 'function') saveTradesToStorage(false);
     if (typeof setPbList === 'function') setPbList(playbooks, false);
 

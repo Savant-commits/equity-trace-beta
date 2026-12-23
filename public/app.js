@@ -831,6 +831,7 @@ function renderTrades(trades) {
           <div class="sym-name">
             <span class="sym-code">${t.symbol}</span>
             ${t.combined_count > 1 ? `<span class="sym-badge">x${t.combined_count}</span>` : ''}
+            ${t._syncStatus === 'unsynced' ? '<span class="sym-badge" title="Saved locally; waiting to sync">UNSYNCED</span>' : ''}
           </div>
         </div>
       </td>

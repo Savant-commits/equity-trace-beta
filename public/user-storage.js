@@ -5,10 +5,10 @@
   const USER_KEYS = new Set([
     'tradingJournalTrades', 'tradeDataVersion', 'tradingJournal_v3_cleaned', 'etVersion_4a',
     'equityTraceAccounts', 'accounts_v3_cleaned', 'eq_playbooks', 'playbooks_v4_full_clean',
-    'eq_sample_pb_dismissed', 'et_sb_migrated', 'et-filter-state', 'et-theme', 'et-accent',
+    'eq_sample_pb_dismissed', 'et_sb_migrated', 'et-filter-state',
     'et-settings', 'hiddenAccountIds', 'et-acct-labels', 'et-trade-images', 'et_trade_images',
     'et-user-profile', 'profile_v3_cleaned', 'et-profile-photo', 'etImportSourceTimezone',
-    'etBrokerAutoImportConnections', 'et_hidden_cols_v1', 'etThemeHintSeen', 'pwa-dismissed'
+    'etBrokerAutoImportConnections', 'et_hidden_cols_v1', 'etThemeHintSeen'
   ]);
   const OWNER_KEY = 'et:user-data-owner';
   const UNOWNED_BACKUP_KEY = 'et:unowned-user-data-backup:v1';
@@ -18,8 +18,13 @@
     removeItem: Storage.prototype.removeItem,
     key: Storage.prototype.key,
   };
-  const storageLength = Object.getOwnPropertyDescriptor(Storage.prototype, 'length')?.get;
+  let storageLengthDescriptor;
+  for (let proto = Storage.prototype; proto && !storageLengthDescriptor; proto = Object.getPrototypeOf(proto)) {
+    storageLengthDescriptor = Object.getOwnPropertyDescriptor(proto, 'length');
+  }
+  const storageLength = storageLengthDescriptor?.get;
   let scope = null;
+  let cacheBackupSequence = 0;
 
   function namespacedKey(key, forScope = scope) {
     if (!USER_KEYS.has(String(key))) return String(key);
@@ -69,16 +74,68 @@
 
   function hasValues(data) { return data && Object.keys(data).length > 0; }
 
+  function rawKeys() {
+    const keys = [];
+    for (let i = 0; i < storageLength.call(window.localStorage); i++) {
+      const key = original.key.call(window.localStorage, i);
+      if (key !== null) keys.push(key);
+    }
+    return keys;
+  }
+
+  function pruneCacheBackups(prefix, keep = 3) {
+    const keys = rawKeys()
+      .filter(key => key.startsWith(prefix))
+      .sort((a, b) => b.localeCompare(a));
+    keys.slice(keep).forEach(key => original.removeItem.call(window.localStorage, key));
+  }
+
   function preserveCurrentCache() {
-    if (!scope || scope === 'local') return;
+    if (!scope || scope === 'local') return true;
     const snapshot = readScopeData(scope);
-    if (!hasValues(snapshot)) return;
-    const lastKey = `et:user:${encodeURIComponent(scope)}:cache-backup:last`;
-    const previous = rawGet(lastKey);
-    if (previous === JSON.stringify(snapshot)) return;
-    const backupKey = `et:user:${encodeURIComponent(scope)}:cache-backup:${Date.now()}`;
-    rawSet(backupKey, JSON.stringify(snapshot));
-    rawSet(lastKey, JSON.stringify(snapshot));
+    if (!hasValues(snapshot)) return true;
+    const serialized = JSON.stringify(snapshot);
+    const prefix = `et:user:${encodeURIComponent(scope)}:cache-backup:`;
+    try {
+      if (rawKeys().some(key => key.startsWith(prefix) && rawGet(key) === serialized)) return true;
+      const stamp = String(Date.now()).padStart(13, '0');
+      rawSet(`${prefix}${stamp}-${String(++cacheBackupSequence).padStart(6, '0')}`, serialized);
+      pruneCacheBackups(prefix, 3);
+      return true;
+    } catch (error) {
+      console.warn('Could not back up user cache before cloud refresh:', error);
+      return false;
+    }
+  }
+
+  function getMigrationData(userId) {
+    const id = String(userId || '');
+    if (!id) return {};
+    const current = readScopeData(id);
+    const accepted = getUnownedData(id) || {};
+    const unowned = { ...(accepted.legacy || {}), ...(accepted.local || {}) };
+    const merged = { ...unowned, ...current };
+    const identity = {
+      tradingJournalTrades: item => item.id ?? item._uuid,
+      equityTraceAccounts: item => item.id ?? item.key ?? item.phase,
+      eq_playbooks: item => item._uuid ?? item.id ?? item.name,
+    };
+    Object.entries(identity).forEach(([key, getId]) => {
+      const records = new Map();
+      for (const serialized of [unowned[key], current[key]]) {
+        try {
+          const items = JSON.parse(serialized || '[]');
+          if (!Array.isArray(items)) continue;
+          for (const item of items) {
+            const rawId = getId(item);
+            const idKey = rawId == null ? JSON.stringify(item) : String(rawId);
+            records.set(idKey, { ...(records.get(idKey) || {}), ...item });
+          }
+        } catch (_) { /* retain the usable cache and backup values unchanged */ }
+      }
+      if (unowned[key] !== undefined || current[key] !== undefined) merged[key] = JSON.stringify([...records.values()]);
+    });
+    return merged;
   }
 
   function getUnownedData(userId) {
@@ -150,6 +207,7 @@
     deactivate() { scope = null; },
     getScope() { return scope; },
     getUnownedData,
+    getMigrationData,
     claimUnownedData,
     preserveCurrentCache,
     isUserKey(key) { return USER_KEYS.has(String(key)); },

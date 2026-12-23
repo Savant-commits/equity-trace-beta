@@ -570,7 +570,7 @@ async function migrateLocalStorageToSupabase() {
 
   const unowned = window.ETUserStorage?.getUnownedData(user.id);
   if (unowned) {
-    const legacy = { ...(unowned.legacy || {}), ...(unowned.local || {}) };
+    const legacy = window.ETUserStorage.getMigrationData(user.id);
     const recordCount = ['tradingJournalTrades', 'equityTraceAccounts', 'eq_playbooks']
       .reduce((count, key) => {
         try { return count + (JSON.parse(legacy[key] || '[]').length || 0); }
@@ -587,13 +587,14 @@ async function migrateLocalStorageToSupabase() {
 
   const migrationKey = 'et_sb_migrated';
   if (localStorage.getItem(migrationKey)) return;  // already done
+  const migrationData = window.ETUserStorage?.getMigrationData(user.id) || {};
 
   console.log('🔄 Migrating localStorage data to Supabase...');
   const errors = [];
 
   try {
     // 1. Accounts
-    const rawAccounts = localStorage.getItem('equityTraceAccounts');
+    const rawAccounts = migrationData.equityTraceAccounts ?? localStorage.getItem('equityTraceAccounts');
     if (rawAccounts) {
       const accounts = JSON.parse(rawAccounts);
       if (accounts.length > 0) {
@@ -605,7 +606,7 @@ async function migrateLocalStorageToSupabase() {
 
   try {
     // 2. Trades
-    const rawTrades = localStorage.getItem('tradingJournalTrades');
+    const rawTrades = migrationData.tradingJournalTrades ?? localStorage.getItem('tradingJournalTrades');
     if (rawTrades) {
       const trades = JSON.parse(rawTrades);
       if (trades.length > 0) {
@@ -617,7 +618,7 @@ async function migrateLocalStorageToSupabase() {
 
   try {
     // 3. Playbooks
-    const rawPb = localStorage.getItem('eq_playbooks');
+    const rawPb = migrationData.eq_playbooks ?? localStorage.getItem('eq_playbooks');
     if (rawPb) {
       const pb = JSON.parse(rawPb);
       await sbSavePlaybooks(pb);
@@ -627,9 +628,9 @@ async function migrateLocalStorageToSupabase() {
 
   try {
     // 4. Settings
-    const settingsKeys = ['et-theme', 'et-filter-state', 'hiddenAccountIds', 'et-acct-labels'];
+    const settingsKeys = ['et-filter-state', 'hiddenAccountIds', 'et-acct-labels'];
     for (const key of settingsKeys) {
-      const val = localStorage.getItem(key);
+      const val = migrationData[key] ?? localStorage.getItem(key);
       if (val !== null) {
         try {
           await sbSetSetting(key, JSON.parse(val));
@@ -642,7 +643,7 @@ async function migrateLocalStorageToSupabase() {
   } catch(e) { errors.push('settings: ' + e.message); }
 
   try {
-    const rawProfile = localStorage.getItem('et-user-profile');
+    const rawProfile = migrationData['et-user-profile'] ?? localStorage.getItem('et-user-profile');
     if (rawProfile) {
       const profile = JSON.parse(rawProfile);
       // Public profile migration to Supabase is disabled to avoid public_profiles table errors.
