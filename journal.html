@@ -5024,10 +5024,18 @@ function handleTopbarProfileClick() {
 }
 
 async function authDoSignOut() {
-  document.getElementById('user-menu-dd').style.display = 'none';
-  await window.SB.signOut();
-  document.getElementById('auth-user-badge').style.display = 'none';
-  setAuthOverlayVisible(true);
+  const menu = document.getElementById('user-menu-dd');
+  if (menu) menu.style.display = 'none';
+  try {
+    await window.SB.signOut();
+    setAuthOverlayVisible(true);
+  } catch (e) {
+    setAuthOverlayVisible(true);
+    authShowError(e.message || 'Could not sign out. Please try again.');
+    if (typeof showToast === 'function') showToast('Sign out failed: ' + (e.message || 'Unknown error'), 'error', 'Warning', 4000);
+  } finally {
+    clearUserDataInMemory();
+  }
 }
 
 function clearUserDataInMemory() {

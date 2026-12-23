@@ -125,3 +125,27 @@ test('successful empty cloud result replaces cached collections with empty colle
   assert.deepEqual(Array.from(context.window.ACCOUNTS), []);
 });
 
+test('failed sign-out reports the error and clears in-memory user state', async () => {
+  const start = journalSource.indexOf('async function authDoSignOut() {');
+  const nextFunction = journalSource.indexOf('function clearUserDataInMemory()', start);
+  const end = journalSource.lastIndexOf('}', nextFunction);
+  assert.ok(start >= 0 && end > start);
+  const source = journalSource.slice(start, end + 1);
+  let cleared = false;
+  let errorShown = '';
+  const toastMessages = [];
+  const context = vm.createContext({
+    window: { SB: { signOut: async () => { throw new Error('offline'); } } },
+    document: { getElementById: () => ({ style: {} }) },
+    setAuthOverlayVisible() {},
+    authShowError(message) { errorShown = message; },
+    clearUserDataInMemory() { cleared = true; },
+    showToast(message) { toastMessages.push(message); },
+  });
+  vm.runInContext(source, context);
+  await vm.runInContext('authDoSignOut()', context);
+  assert.equal(errorShown, 'offline');
+  assert.equal(cleared, true);
+  assert.match(toastMessages[0], /Sign out failed: offline/);
+});
+
