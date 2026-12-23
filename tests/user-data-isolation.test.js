@@ -207,8 +207,8 @@ test('successful empty cloud result replaces cached collections with empty colle
         loadPlaybooks: async () => [],
       },
       ETUserStorage: { getScope: () => 'user-a', preserveCurrentCache() {} },
-      TRADES: [{ id: 'cached', _uuid: 'cached-uuid' }],
-      filteredTrades: [{ id: 'cached', _uuid: 'cached-uuid' }],
+      TRADES: [],
+      filteredTrades: [],
       ACCOUNTS: [{ id: 'cached-account' }],
     },
     localStorage: new MockStorage(),
@@ -276,5 +276,90 @@ test('failed sign-out reports the error and clears in-memory user state', async 
   assert.equal(errorShown, 'offline');
   assert.equal(cleared, true);
   assert.match(toastMessages[0], /Sign out failed: offline/);
+});
+
+test('migration keeps colliding trades distinct and preserves image linkage across reruns', () => {
+  const legacy = { id: 7, symbol: 'ES', pnl: 100 };
+  const cache = { id: 7, symbol: 'NQ', pnl: -50 };
+  const { window, localStorage } = makeStorageContext([
+    ['tradingJournalTrades', JSON.stringify([legacy])],
+  ]);
+  window.ETUserStorage.activate('user-a');
+  localStorage.setItem('tradingJournalTrades', JSON.stringify([cache]));
+  localStorage.setItem('et-trade-images', JSON.stringify({ '7': [{ id: 'cache-image', data: 'cache' }] }));
+
+  const first = JSON.parse(window.ETUserStorage.getMigrationData('user-a').tradingJournalTrades);
+  const second = JSON.parse(window.ETUserStorage.getMigrationData('user-a').tradingJournalTrades);
+  assert.equal(first.length, 2);
+  assert.equal(new Set(first.map(trade => trade.id)).size, 2);
+  assert.equal(second.length, 2);
+  assert.deepEqual(second.map(trade => trade.id).sort((a, b) => a - b), first.map(trade => trade.id).sort((a, b) => a - b));
+
+  const images = JSON.parse(localStorage.getItem('et-trade-images'));
+  const cacheRecord = first.find(trade => trade.symbol === 'NQ');
+  assert.ok(cacheRecord.id !== 7);
+  assert.deepEqual(images[String(cacheRecord.id)].map(image => image.id), ['cache-image']);
+});
+
+test('migration merges only stable UUID or identical content', () => {
+  const { window, localStorage } = makeStorageContext([
+    ['tradingJournalTrades', JSON.stringify([{ id: 4, _uuid: 'uuid-a', symbol: 'ES', pnl: 10 }])],
+  ]);
+  window.ETUserStorage.activate('user-a');
+  localStorage.setItem('tradingJournalTrades', JSON.stringify([
+    { id: 4, _uuid: 'uuid-a', symbol: 'ES', pnl: 10 },
+    { id: 4, symbol: 'NQ', pnl: -20 },
+  ]));
+
+  const merged = JSON.parse(window.ETUserStorage.getMigrationData('user-a').tradingJournalTrades);
+  assert.equal(merged.filter(trade => trade._uuid === 'uuid-a').length, 1);
+  assert.equal(merged.filter(trade => trade.symbol === 'NQ').length, 1);
+  assert.equal(new Set(merged.map(trade => trade.id)).size, merged.length);
+});
+
+test('cloud reload keeps colliding local trade distinct and stable across reruns', async () => {
+  const start = journalSource.indexOf('async function reloadAppDataFromSupabase() {');
+  const end = journalSource.indexOf('/*', start);
+  const source = journalSource.slice(start, end);
+  const localTrade = { id: 7, symbol: 'NQ', pnl: -25 };
+  const cloudTrade = { id: 7, _uuid: 'uuid-cloud', symbol: 'ES', pnl: 40 };
+  const context = vm.createContext({
+    window: {
+      SB: {
+        getUser: async () => ({ id: 'user-a' }),
+        loadTrades: async () => [cloudTrade],
+        loadAccounts: async () => [],
+        loadPlaybooks: async () => [],
+      },
+      ETUserStorage: {
+        getScope: () => 'user-a',
+        preserveCurrentCache() {},
+      },
+      TRADES: [localTrade],
+      filteredTrades: [localTrade],
+      ACCOUNTS: [],
+    },
+    localStorage: new MockStorage([
+      ['et-trade-images', JSON.stringify({ '7': [{ id: 'local-image', data: 'local' }] })],
+    ]),
+    Promise,
+    console,
+    renderTrades() {}, populateDashboard() {}, renderAccountsPage() {}, refreshAdvAnalytics() {},
+    saveTradesToStorage() {}, saveAccounts() {}, setPbList() {},
+  });
+  vm.runInContext(source, context);
+  await vm.runInContext('reloadAppDataFromSupabase()', context);
+  const firstIds = context.window.TRADES.map(trade => trade.id);
+  assert.equal(context.window.TRADES.length, 2);
+  assert.equal(new Set(firstIds).size, 2);
+
+  await vm.runInContext('reloadAppDataFromSupabase()', context);
+  assert.equal(context.window.TRADES.length, 2);
+  assert.deepEqual(context.window.TRADES.map(trade => trade.id).sort((a, b) => a - b), firstIds.sort((a, b) => a - b));
+
+  const localResult = context.window.TRADES.find(trade => trade._syncStatus === 'unsynced');
+  assert.ok(localResult);
+  const images = JSON.parse(context.localStorage.getItem('et-trade-images'));
+  assert.deepEqual(images[String(localResult.id)].map(image => image.id), ['local-image']);
 });
 

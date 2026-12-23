@@ -108,6 +108,119 @@
     }
   }
 
+  function stableTradeUuid(trade) {
+    return trade?._uuid || trade?.stable_uuid || trade?.trade_uuid || trade?.uuid || null;
+  }
+
+  function tradeContentKey(trade) {
+    if (!trade || typeof trade !== 'object') return JSON.stringify(trade);
+    const normalized = {};
+    Object.keys(trade).sort().forEach(key => {
+      if (['id', '_uuid', 'stable_uuid', 'trade_uuid', 'uuid', '_syncStatus', '_client_uuid', '_collision_resolved', '_original_id'].includes(key)) return;
+      normalized[key] = trade[key];
+    });
+    return JSON.stringify(normalized);
+  }
+
+  function tradeIdentity(trade) {
+    const uuid = stableTradeUuid(trade);
+    if (uuid) return `uuid:${String(uuid)}`;
+    return `content:${tradeContentKey(trade)}`;
+  }
+
+  let collisionSequence = 0;
+  function getUnusedNumericId(usedIds) {
+    let max = 0;
+    usedIds.forEach(value => {
+      const numeric = Number(value);
+      if (Number.isFinite(numeric) && numeric > max) max = numeric;
+    });
+    let candidate = max + 1;
+    while (usedIds.has(candidate) || usedIds.has(String(candidate))) candidate++;
+    return candidate;
+  }
+
+  function remapTradeImages(oldId, newId, move = false) {
+    if (oldId == null || newId == null || String(oldId) === String(newId)) return;
+    const key = 'et-trade-images';
+    let all = {};
+    try { all = JSON.parse(rawGet(namespacedKey(key)) || '{}'); } catch (_) { all = {}; }
+    const source = all[String(oldId)];
+    if (!source) return;
+    if (!all[String(newId)]) all[String(newId)] = source;
+    if (move) delete all[String(oldId)];
+    rawSet(namespacedKey(key), JSON.stringify(all));
+  }
+
+  function reconcileTradeRecords(unownedRecords, currentRecords) {
+    const merged = [];
+    const identities = new Map();
+
+    function addRecord(record, sourceIsCurrent) {
+      if (!record || typeof record !== 'object') return;
+      const identity = tradeIdentity(record);
+      const existingIndex = identities.get(identity);
+      if (existingIndex !== undefined) {
+        const existing = merged[existingIndex];
+        merged[existingIndex] = { ...existing, ...record, id: existing.id ?? record.id };
+        return;
+      }
+      merged.push({ ...record });
+      identities.set(identity, merged.length - 1);
+    }
+
+    unownedRecords.forEach(record => addRecord(record, false));
+
+    const usedIds = new Set();
+    merged.forEach(record => { if (record?.id != null) usedIds.add(String(record.id)); });
+
+    currentRecords.forEach(record => {
+      const identity = tradeIdentity(record);
+      const existingIndex = identities.get(identity);
+      if (existingIndex !== undefined) {
+        const existing = merged[existingIndex];
+        merged[existingIndex] = { ...existing, ...record };
+        return;
+      }
+
+      const copied = { ...record };
+      if (copied.id != null) {
+        const numericId = String(copied.id);
+        const collides = usedIds.has(numericId);
+        if (collides) {
+          const oldId = copied.id;
+          let newId;
+          if (copied._collision_resolved && copied._local_uuid) {
+            newId = copied.id;
+            if (!usedIds.has(String(newId))) {
+              usedIds.add(String(newId));
+            } else if (String(newId) !== numericId) {
+              newId = getUnusedNumericId(usedIds);
+              usedIds.add(String(newId));
+              copied.id = newId;
+            }
+          } else {
+            newId = getUnusedNumericId(usedIds);
+            usedIds.add(String(newId));
+            copied.id = newId;
+            copied._original_id = oldId;
+            copied._collision_resolved = true;
+            copied._local_uuid = copied._local_uuid || `local-trade-${Date.now()}-${++collisionSequence}`;
+            copied._syncStatus = 'unsynced';
+            remapTradeImages(oldId, newId, false);
+          }
+        } else {
+          usedIds.add(numericId);
+        }
+      }
+
+      merged.push(copied);
+      identities.set(tradeIdentity(copied), merged.length - 1);
+    });
+
+    return merged;
+  }
+
   function getMigrationData(userId) {
     const id = String(userId || '');
     if (!id) return {};
@@ -115,8 +228,16 @@
     const accepted = getUnownedData(id) || {};
     const unowned = { ...(accepted.legacy || {}), ...(accepted.local || {}) };
     const merged = { ...unowned, ...current };
+
+    const unownedTrades = (() => { try { return JSON.parse(unowned.tradingJournalTrades || '[]'); } catch (_) { return []; } })();
+    const currentTrades = (() => { try { return JSON.parse(current.tradingJournalTrades || '[]'); } catch (_) { return []; } })();
+    if (unowned.tradingJournalTrades !== undefined || current.tradingJournalTrades !== undefined) {
+      const reconciled = reconcileTradeRecords(Array.isArray(unownedTrades) ? unownedTrades : [], Array.isArray(currentTrades) ? currentTrades : []);
+      merged.tradingJournalTrades = JSON.stringify(reconciled);
+      if (scope === id) rawSet(namespacedKey('tradingJournalTrades', id), merged.tradingJournalTrades);
+    }
+
     const identity = {
-      tradingJournalTrades: item => item.id ?? item._uuid,
       equityTraceAccounts: item => item.id ?? item.key ?? item.phase,
       eq_playbooks: item => item._uuid ?? item.id ?? item.name,
     };
@@ -131,7 +252,7 @@
             const idKey = rawId == null ? JSON.stringify(item) : String(rawId);
             records.set(idKey, { ...(records.get(idKey) || {}), ...item });
           }
-        } catch (_) { /* retain the usable cache and backup values unchanged */ }
+        } catch (_) {}
       }
       if (unowned[key] !== undefined || current[key] !== undefined) merged[key] = JSON.stringify([...records.values()]);
     });
@@ -211,5 +332,7 @@
     claimUnownedData,
     preserveCurrentCache,
     isUserKey(key) { return USER_KEYS.has(String(key)); },
+    remapTradeImages,
+    reconcileTradeRecords,
   };
 })();
