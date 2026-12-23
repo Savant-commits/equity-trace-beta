@@ -123,6 +123,15 @@ async function sbGetUser() {
   return user;
 }
 
+async function sbGetWriteUser() {
+  const storageOwner = window.ETUserStorage?.getScope();
+  const user = await sbGetUser();
+  if (!user || !storageOwner || storageOwner !== user.id || window.ETUserStorage?.getScope() !== storageOwner) {
+    throw new Error('The active local-data owner does not match the signed-in user.');
+  }
+  return user;
+}
+
 // Listen for auth state changes (login / logout / token refresh)
 function sbOnAuthChange(callback) {
   return requireClient().auth.onAuthStateChange((event, session) => {
@@ -239,7 +248,7 @@ function tradeToDb(trade, userId) {
 
 async function sbLoadTrades() {
   const user = await sbGetUser();
-  if (!user) return [];
+  if (!user) throw new Error('Not authenticated while loading trades.');
 
   const { data, error } = await requireClient()
     .from('trades')
@@ -248,13 +257,12 @@ async function sbLoadTrades() {
     .order('date', { ascending: false })
     .order('created_at', { ascending: false });
 
-  if (error) { console.error('sbLoadTrades:', error); return []; }
+  if (error) throw error;
   return (data || []).map(dbToTrade);
 }
 
 async function sbSaveTrade(trade) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const payload = tradeToDb(trade, user.id);
 
@@ -281,8 +289,7 @@ async function sbSaveTrade(trade) {
 }
 
 async function sbDeleteTrade(trade) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const uuid = trade._uuid || trade.id;
   const { error } = await requireClient()
@@ -295,8 +302,7 @@ async function sbDeleteTrade(trade) {
 
 async function sbSaveAllTrades(trades) {
   // Bulk upsert — used during initial migration from localStorage
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const payloads = trades.map(t => tradeToDb(t, user.id));
 
@@ -358,7 +364,7 @@ function accountToDb(acct, userId) {
 
 async function sbLoadAccounts() {
   const user = await sbGetUser();
-  if (!user) return [];
+  if (!user) throw new Error('Not authenticated while loading accounts.');
 
   const { data, error } = await requireClient()
     .from('accounts')
@@ -366,13 +372,12 @@ async function sbLoadAccounts() {
     .eq('user_id', user.id)
     .order('legacy_id', { ascending: true });
 
-  if (error) { console.error('sbLoadAccounts:', error); return []; }
+  if (error) throw error;
   return (data || []).map(dbToAccount);
 }
 
 async function sbSaveAccount(acct) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const payload = accountToDb(acct, user.id);
 
@@ -398,8 +403,7 @@ async function sbSaveAccount(acct) {
 }
 
 async function sbDeleteAccount(acct) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const uuid = acct._uuid;
   if (!uuid) return;
@@ -412,8 +416,7 @@ async function sbDeleteAccount(acct) {
 }
 
 async function sbSaveAllAccounts(accounts) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const payloads = accounts.map(a => accountToDb(a, user.id));
   const { error } = await requireClient()
@@ -440,7 +443,7 @@ function dbToPlaybook(row) {
 
 async function sbLoadPlaybooks() {
   const user = await sbGetUser();
-  if (!user) return null;  // null means "use localStorage fallback"
+  if (!user) throw new Error('Not authenticated while loading playbooks.');
 
   const { data, error } = await requireClient()
     .from('playbooks')
@@ -448,14 +451,13 @@ async function sbLoadPlaybooks() {
     .eq('user_id', user.id)
     .order('sort_order', { ascending: true });
 
-  if (error) { console.error('sbLoadPlaybooks:', error); return null; }
-  if (!data || data.length === 0) return null;
+  if (error) throw error;
+  if (!data || data.length === 0) return [];
   return data.map(dbToPlaybook);
 }
 
 async function sbSavePlaybooks(playbooks) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   // Delete all existing, re-insert (simplest for small arrays)
   await requireClient().from('playbooks').delete().eq('user_id', user.id);
@@ -500,8 +502,7 @@ async function sbLoadTradeImages(tradeUuid) {
 }
 
 async function sbSaveTradeImages(tradeUuid, images) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   // Delete existing images for this trade, then re-insert
   await requireClient()
@@ -545,8 +546,7 @@ async function sbGetSetting(key) {
 }
 
 async function sbSetSetting(key, value) {
-  const user = await sbGetUser();
-  if (!user) throw new Error('Not authenticated');
+  const user = await sbGetWriteUser();
 
   const { error } = await requireClient()
     .from('user_settings')
@@ -562,6 +562,29 @@ async function sbSetSetting(key, value) {
 // ═══════════════════════════════════════════════════════════════
 
 async function migrateLocalStorageToSupabase() {
+  const user = await sbGetUser();
+  if (!user) throw new Error('Not authenticated');
+  if (window.ETUserStorage?.getScope() !== user.id) {
+    throw new Error('Local data is not activated for the signed-in user.');
+  }
+
+  const unowned = window.ETUserStorage?.getUnownedData(user.id);
+  if (unowned) {
+    const legacy = { ...(unowned.legacy || {}), ...(unowned.local || {}) };
+    const recordCount = ['tradingJournalTrades', 'equityTraceAccounts', 'eq_playbooks']
+      .reduce((count, key) => {
+        try { return count + (JSON.parse(legacy[key] || '[]').length || 0); }
+        catch { return count; }
+      }, 0);
+    const accepted = window.confirm(
+      `Existing browser data has no confirmed owner. A backup will be kept. Upload ${recordCount} local trade/account/playbook records to this account?`
+    );
+    if (!accepted) return;
+    if (!window.ETUserStorage.claimUnownedData(user.id)) {
+      throw new Error('These local records are already associated with another account.');
+    }
+  }
+
   const migrationKey = 'et_sb_migrated';
   if (localStorage.getItem(migrationKey)) return;  // already done
 

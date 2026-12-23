@@ -360,6 +360,7 @@ async function _resendVerifyLink() {
 
 // ── RESET EXECUTION (runs only after magic-link verified) ──
 function _executeReset() {
+  window.ETUserStorage?.preserveCurrentCache();
   const keysToRemove = [
     'tradingJournalTrades', 'equityTraceAccounts', 'eq_playbooks',
     'et-theme', 'et-accent', 'et-user-profile', 'et-settings',

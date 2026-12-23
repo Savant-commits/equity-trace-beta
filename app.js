@@ -136,27 +136,8 @@ function migrateTradeModels(trades) {
 
 // Load trades from localStorage or use default demo data
 function loadTrades() {
-  // IMPORTANT: Clear any old hardcoded demo data on first load
   const migrationKey = 'tradingJournal_v3_cleaned';
-  if (!localStorage.getItem(migrationKey)) {
-    // First time after cleanup - clear old demo data
-    const stored = localStorage.getItem('tradingJournalTrades');
-    if (stored) {
-      try {
-        const trades = JSON.parse(stored);
-        // If any of the old demo trades exist, wipe the cache
-        const oldTradeIds = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15];
-        if (trades.some(t => oldTradeIds.includes(t.id))) {
-          console.warn('Old demo trades detected - clearing cache...');
-          localStorage.removeItem('tradingJournalTrades');
-          localStorage.removeItem('tradeDataVersion');
-          localStorage.removeItem(migrationKey);
-          return [];
-        }
-      } catch(e) {}
-    }
-    localStorage.setItem(migrationKey, '1');
-  }
+  if (!localStorage.getItem(migrationKey)) localStorage.setItem(migrationKey, '1');
 
   const stored = localStorage.getItem('tradingJournalTrades');
   const storedVersion = parseInt(localStorage.getItem('tradeDataVersion') || '0', 10);
@@ -181,7 +162,8 @@ function loadTrades() {
   return getDefaultTrades();
 }
 
-function saveTradesToStorage() {
+function saveTradesToStorage(sync = true) {
+  const storageOwner = window.ETUserStorage?.getScope();
   // Recalculate combined counts before saving
   TRADES = calculateCombinedCounts(TRADES);
   try {
@@ -191,9 +173,10 @@ function saveTradesToStorage() {
     showStorageWarning();
   }
   // Sync to Supabase if signed in
-  if (window.SB) {
+  if (sync && window.SB) {
+    const tradesToSave = TRADES;
     window.SB.getUser().then(user => {
-      if (user) window.SB.saveAllTrades(TRADES).catch(e => console.warn('SB sync trades:', e));
+      if (user && storageOwner === user.id && window.ETUserStorage?.getScope() === storageOwner) window.SB.saveAllTrades(tradesToSave).catch(e => console.warn('SB sync trades:', e));
     });
   }
 }
@@ -4316,52 +4299,11 @@ const SAMPLE_PLAYBOOK = {
 };
 
 function getPbList() {
-  // IMPORTANT: Clear any old hardcoded playbook data on first load
-  const migrationKey = 'playbooks_v4_full_clean'; // Changed key to force new cleanup
-  if (!localStorage.getItem(migrationKey)) {
-    // First time after cleanup - aggressive wipe of all old demo playbooks
-    const stored = localStorage.getItem('eq_playbooks');
-    if (stored) {
-      try {
-        const playbooks = JSON.parse(stored);
-        if (Array.isArray(playbooks) && playbooks.length > 0) {
-          // If any of the old demo playbook names exist, wipe the cache completely
-          const oldPbNames = [
-            'NY Open Breakout',          // without (Sample) suffix
-            'VWAP Reclaim',
-            'Trend Continuation',
-            'Opening Gap Fill',
-            'Reversal at Structure',
-            'News Play'
-          ];
-          
-          // Check if any playbook matches old names (exact or partial)
-          const hasOldData = playbooks.some(p => 
-            oldPbNames.some(oldName => 
-              p.name === oldName || 
-              p.name === oldName + ' (Sample)' ||
-              p.name.includes(oldName)
-            )
-          );
-          
-          if (hasOldData) {
-            console.warn('🗑️ Old demo playbooks detected - clearing ALL playbooks cache...');
-            localStorage.removeItem('eq_playbooks');
-            localStorage.setItem(migrationKey, '1');
-            return [];
-          }
-        }
-      } catch(e) {
-        console.error('Error during playbook cleanup:', e);
-      }
-    }
-    localStorage.setItem(migrationKey, '1');
-  }
-
+  const migrationKey = 'playbooks_v4_full_clean';
+  if (!localStorage.getItem(migrationKey)) localStorage.setItem(migrationKey, '1');
   const raw = localStorage.getItem('eq_playbooks');
   const pbs = raw ? JSON.parse(raw) : [];
-  // Filter out any remaining old sample playbooks
-  return pbs.filter(p => !p.name?.includes('(Sample)') || p.isSample);
+  return Array.isArray(pbs) ? pbs : [];
 }
 
 function getPlaybookListWithSample() {
@@ -4374,12 +4316,14 @@ function getPlaybookListWithSample() {
   return [SAMPLE_PLAYBOOK, ...userPbs];
 }
 
-function setPbList(arr) {
+function setPbList(arr, sync = true) {
+  const storageOwner = window.ETUserStorage?.getScope();
   localStorage.setItem('eq_playbooks', JSON.stringify(arr));
   // Sync to Supabase if signed in
-  if (window.SB) {
+  if (sync && window.SB) {
+    const playbooksToSave = arr;
     window.SB.getUser().then(user => {
-      if (user) window.SB.savePlaybooks(arr).catch(e => console.warn('SB sync playbooks:', e));
+      if (user && storageOwner === user.id && window.ETUserStorage?.getScope() === storageOwner) window.SB.savePlaybooks(playbooksToSave).catch(e => console.warn('SB sync playbooks:', e));
     });
   }
 }
@@ -5283,26 +5227,8 @@ function sortTable(th) {
 const DEFAULT_ACCOUNTS = []; // No hardcoded accounts — loads from Supabase
 
 function loadAccounts() {
-  // IMPORTANT: Clear any old hardcoded account data on first load
   const migrationKey = 'accounts_v3_cleaned';
-  if (!localStorage.getItem(migrationKey)) {
-    // First time after cleanup - clear old demo accounts
-    const stored = localStorage.getItem('equityTraceAccounts');
-    if (stored) {
-      try {
-        const accounts = JSON.parse(stored);
-        // If any of the old demo accounts exist, wipe the cache
-        const oldAccountNames = ['FTM Prop Firm - Phase 2', 'FTM Prop Firm - Phase 1', 'Apex Trader - Eval', 'GOAT'];
-        if (accounts.some(a => oldAccountNames.includes(a.key) || oldAccountNames.includes(a.phase))) {
-          console.warn('Old demo accounts detected - clearing cache...');
-          localStorage.removeItem('equityTraceAccounts');
-          localStorage.removeItem(migrationKey);
-          return [];
-        }
-      } catch(e) {}
-    }
-    localStorage.setItem(migrationKey, '1');
-  }
+  if (!localStorage.getItem(migrationKey)) localStorage.setItem(migrationKey, '1');
 
   try {
     const stored = localStorage.getItem('equityTraceAccounts');
@@ -5345,12 +5271,14 @@ function loadAccounts() {
   return DEFAULT_ACCOUNTS.map(a => ({...a}));
 }
 
-function saveAccounts() {
+function saveAccounts(sync = true) {
+  const storageOwner = window.ETUserStorage?.getScope();
   try { localStorage.setItem('equityTraceAccounts', JSON.stringify(ACCOUNTS)); } catch(e) {}
   // Sync to Supabase if signed in
-  if (window.SB) {
+  if (sync && window.SB) {
+    const accountsToSave = ACCOUNTS;
     window.SB.getUser().then(user => {
-      if (user) window.SB.saveAllAccounts(ACCOUNTS).catch(e => console.warn('SB sync accounts:', e));
+      if (user && storageOwner === user.id && window.ETUserStorage?.getScope() === storageOwner) window.SB.saveAllAccounts(accountsToSave).catch(e => console.warn('SB sync accounts:', e));
     });
   }
 }
@@ -6547,14 +6475,7 @@ document.addEventListener('DOMContentLoaded', () => {
       console.log('✓ Accent color tiers initialized');
     }
     
-    // Reset to default data if version stamp is missing (ensures new sample trades load)
-    if (!localStorage.getItem('etVersion_4a')) {
-      localStorage.removeItem('tradingJournalTrades');
-      localStorage.setItem('etVersion_4a', '1');
-      TRADES.length = 0;
-      getDefaultTrades().forEach(t => TRADES.push(t));
-      console.log('✓ Reset trades to defaults');
-    }
+    if (!localStorage.getItem('etVersion_4a')) localStorage.setItem('etVersion_4a', '1');
     // ── No scroll/touch on Total Trades card — buttons only ──
 
     selectAcct(-1);
@@ -9787,6 +9708,7 @@ let hiddenSectionExpanded = false;
 
 // Load hidden accounts from localStorage
 function loadHiddenAccounts() {
+  hiddenAccountIds = new Set();
   const stored = localStorage.getItem('hiddenAccountIds');
   if (stored) {
     try {

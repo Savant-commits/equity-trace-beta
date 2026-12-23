@@ -49,6 +49,7 @@
 </script>
 
 <!-- Supabase SDK + Backend -->
+<script src="/user-storage.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script type="module" defer src="supabase.js"></script>
 
@@ -4986,6 +4987,8 @@ async function authSubmit() {
 }
 
 function authSkip() {
+  window.ETUserStorage?.activateLocal();
+  hydrateUserScopedData();
   const ls = document.getElementById('landing-screen');
   if (ls) ls.style.display = 'none';
   setAuthOverlayVisible(false);
@@ -5027,6 +5030,35 @@ async function authDoSignOut() {
   setAuthOverlayVisible(true);
 }
 
+function clearUserDataInMemory() {
+  window.ETUserStorage?.deactivate();
+  window.TRADES = [];
+  window.filteredTrades = [];
+  window.ACCOUNTS = [];
+  if (typeof hiddenAccountIds !== 'undefined') hiddenAccountIds = new Set();
+  const badge = document.getElementById('auth-user-badge');
+  if (badge) badge.style.display = 'none';
+  if (typeof setProfileAuthEmail === 'function') setProfileAuthEmail('');
+  if (typeof initProfileUI === 'function') initProfileUI();
+  if (typeof renderTrades === 'function') renderTrades([]);
+  if (typeof renderAccountsPage === 'function') renderAccountsPage();
+  if (typeof populateDashboard === 'function') populateDashboard();
+}
+
+function hydrateUserScopedData() {
+  if (typeof loadTrades === 'function') {
+    window.TRADES = loadTrades();
+    window.filteredTrades = [...window.TRADES];
+  }
+  if (typeof loadAccounts === 'function') window.ACCOUNTS = loadAccounts();
+  if (typeof loadHiddenAccounts === 'function') loadHiddenAccounts();
+  if (typeof initProfileUI === 'function') initProfileUI();
+  if (typeof renderTrades === 'function') renderTrades(window.filteredTrades || []);
+  if (typeof populateDashboard === 'function') populateDashboard();
+  if (typeof renderAccountsPage === 'function') renderAccountsPage();
+  if (typeof initPlaybook === 'function') initPlaybook();
+}
+
 async function authSyncNow() {
   document.getElementById('user-menu-dd').style.display = 'none';
   if (typeof showToast === 'function') showToast('Syncing...', 'info', '🔄', 2000);
@@ -5063,6 +5095,8 @@ window.addEventListener('load', () => {
         document.getElementById('auth-user-badge').style.display = 'none';
         return;
       }
+      window.ETUserStorage?.activate(user.id);
+      hydrateUserScopedData();
       // Signed in
       setAuthOverlayVisible(false);
       document.getElementById('auth-user-badge').style.display = 'block';
@@ -5071,12 +5105,19 @@ window.addEventListener('load', () => {
       if (typeof setProfileAuthEmail === 'function') setProfileAuthEmail(user.email);
 
       // Migrate localStorage data on first sign-in
-      await window.SB.migrateFromLocalStorage();
+      try {
+        await window.SB.migrateFromLocalStorage();
+        hydrateUserScopedData();
+      } catch (e) {
+        console.error('Local data migration failed:', e);
+        if (typeof showToast === 'function') showToast('Local data migration failed: ' + (e.message || 'Unknown error'), 'error', 'Warning', 5000);
+      }
 
       // Reload app data from Supabase
       await reloadAppDataFromSupabase();
 
     } else {
+      clearUserDataInMemory();
       // Not signed in - only show auth if landing was already dismissed
       const _ls = document.getElementById('landing-screen');
       if (!_ls || _ls.style.display === 'none') setAuthOverlayVisible(true);
@@ -5088,17 +5129,17 @@ window.addEventListener('load', () => {
 
 async function reloadAppDataFromSupabase() {
   try {
-    // Load trades
-    const trades = await window.SB.loadTrades();
-    if (trades.length > 0) {
-      window.TRADES = trades;
-      window.filteredTrades = [...trades];
-      if (typeof saveTradesToStorage === 'function') saveTradesToStorage();
-    }
+    const user = await window.SB.getUser();
+    if (!user || window.ETUserStorage?.getScope() !== user.id) return;
+    window.ETUserStorage?.preserveCurrentCache();
+    const [trades, accounts, playbooks] = await Promise.all([
+      window.SB.loadTrades(),
+      window.SB.loadAccounts(),
+      window.SB.loadPlaybooks()
+    ]);
+    if (window.ETUserStorage?.getScope() !== user.id) return;
 
-    // Load accounts
-    const accounts = await window.SB.loadAccounts();
-    if (accounts.length > 0) {
+    {
       const existingAvatars = {};
       try {
         const localRaw = localStorage.getItem('equityTraceAccounts');
@@ -5114,14 +5155,13 @@ async function reloadAppDataFromSupabase() {
       });
 
       window.ACCOUNTS = accounts;
-      if (typeof saveAccounts === 'function') saveAccounts();
+      if (typeof saveAccounts === 'function') saveAccounts(false);
     }
 
-    // Load playbooks
-    const playbooks = await window.SB.loadPlaybooks();
-    if (playbooks) {
-      if (typeof setPbList === 'function') setPbList(playbooks);
-    }
+    window.TRADES = trades;
+    window.filteredTrades = [...trades];
+    if (typeof saveTradesToStorage === 'function') saveTradesToStorage(false);
+    if (typeof setPbList === 'function') setPbList(playbooks, false);
 
     // Load public profile settings (disabled)
     // const publicProfile = await window.SB.loadOwnPublicProfile();
@@ -5139,6 +5179,7 @@ async function reloadAppDataFromSupabase() {
     console.log('OK App data reloaded from Supabase');
   } catch(e) {
     console.error('reloadAppDataFromSupabase error:', e);
+    if (typeof showToast === 'function') showToast('Could not load cloud data. Your saved local copy is unchanged.', 'error', 'Warning', 5000);
   }
 } 
 

@@ -1,0 +1,157 @@
+// Namespace first-party user data in localStorage by authenticated user ID.
+(function installEquityTraceUserStorage() {
+  if (window.ETUserStorage) return;
+
+  const USER_KEYS = new Set([
+    'tradingJournalTrades', 'tradeDataVersion', 'tradingJournal_v3_cleaned', 'etVersion_4a',
+    'equityTraceAccounts', 'accounts_v3_cleaned', 'eq_playbooks', 'playbooks_v4_full_clean',
+    'eq_sample_pb_dismissed', 'et_sb_migrated', 'et-filter-state', 'et-theme', 'et-accent',
+    'et-settings', 'hiddenAccountIds', 'et-acct-labels', 'et-trade-images', 'et_trade_images',
+    'et-user-profile', 'profile_v3_cleaned', 'et-profile-photo', 'etImportSourceTimezone',
+    'etBrokerAutoImportConnections', 'et_hidden_cols_v1', 'etThemeHintSeen', 'pwa-dismissed'
+  ]);
+  const OWNER_KEY = 'et:user-data-owner';
+  const UNOWNED_BACKUP_KEY = 'et:unowned-user-data-backup:v1';
+  const original = {
+    getItem: Storage.prototype.getItem,
+    setItem: Storage.prototype.setItem,
+    removeItem: Storage.prototype.removeItem,
+    key: Storage.prototype.key,
+  };
+  const storageLength = Object.getOwnPropertyDescriptor(Storage.prototype, 'length')?.get;
+  let scope = null;
+
+  function namespacedKey(key, forScope = scope) {
+    if (!USER_KEYS.has(String(key))) return String(key);
+    if (!forScope) return null;
+    return `et:user:${encodeURIComponent(forScope)}:${String(key)}`;
+  }
+
+  function rawGet(key) { return original.getItem.call(window.localStorage, key); }
+  function rawSet(key, value) { original.setItem.call(window.localStorage, key, value); }
+
+  Storage.prototype.getItem = function(key) {
+    if (this !== window.localStorage) return original.getItem.call(this, key);
+    const physical = namespacedKey(key);
+    return physical ? original.getItem.call(this, physical) : null;
+  };
+  Storage.prototype.setItem = function(key, value) {
+    if (this !== window.localStorage) return original.setItem.call(this, key, value);
+    const physical = namespacedKey(key);
+    if (physical) original.setItem.call(this, physical, value);
+  };
+  Storage.prototype.removeItem = function(key) {
+    if (this !== window.localStorage) return original.removeItem.call(this, key);
+    const physical = namespacedKey(key);
+    if (physical) original.removeItem.call(this, physical);
+  };
+  Storage.prototype.key = function(index) {
+    if (this !== window.localStorage) return original.key.call(this, index);
+    const ownPrefix = scope ? `et:user:${encodeURIComponent(scope)}:` : null;
+    const visibleKeys = [];
+    for (let i = 0; i < storageLength.call(this); i++) {
+      const key = original.key.call(this, i);
+      if (key && key.startsWith('et:user:') && (!ownPrefix || !key.startsWith(ownPrefix))) continue;
+      if (key === UNOWNED_BACKUP_KEY) continue;
+      visibleKeys.push(key);
+    }
+    return visibleKeys[index] ?? null;
+  };
+
+  function readScopeData(forScope) {
+    const data = {};
+    USER_KEYS.forEach(key => {
+      const value = rawGet(namespacedKey(key, forScope));
+      if (value !== null) data[key] = value;
+    });
+    return data;
+  }
+
+  function hasValues(data) { return data && Object.keys(data).length > 0; }
+
+  function preserveCurrentCache() {
+    if (!scope || scope === 'local') return;
+    const snapshot = readScopeData(scope);
+    if (!hasValues(snapshot)) return;
+    const lastKey = `et:user:${encodeURIComponent(scope)}:cache-backup:last`;
+    const previous = rawGet(lastKey);
+    if (previous === JSON.stringify(snapshot)) return;
+    const backupKey = `et:user:${encodeURIComponent(scope)}:cache-backup:${Date.now()}`;
+    rawSet(backupKey, JSON.stringify(snapshot));
+    rawSet(lastKey, JSON.stringify(snapshot));
+  }
+
+  function getUnownedData(userId) {
+    const currentOwner = rawGet(OWNER_KEY);
+    if (currentOwner && userId && currentOwner !== String(userId)) return null;
+    const backupKey = currentOwner ? `et:user:${encodeURIComponent(currentOwner)}:unowned-backup` : UNOWNED_BACKUP_KEY;
+    const existing = rawGet(backupKey);
+    let previous = null;
+    if (existing) {
+      try { previous = JSON.parse(existing); } catch (_) { return null; }
+    }
+
+    const legacy = {};
+    USER_KEYS.forEach(key => {
+      const value = rawGet(key);
+      if (value !== null) legacy[key] = value;
+    });
+    const local = readScopeData('local');
+    if (!hasValues(legacy) && !hasValues(local)) return previous;
+    const data = {
+      legacy: { ...(previous?.legacy || {}), ...legacy },
+      local: { ...(previous?.local || {}), ...local },
+    };
+    if (previous && JSON.stringify(previous) === JSON.stringify(data)) return previous;
+
+    // Archive the older snapshot before extending it with newly discovered data.
+    if (existing) rawSet(`${backupKey}:archive:${Date.now()}`, existing);
+    rawSet(UNOWNED_BACKUP_KEY, JSON.stringify(data));
+    if (currentOwner) rawSet(backupKey, JSON.stringify(data));
+    return data;
+  }
+
+  function claimUnownedData(userId) {
+    const id = String(userId || '');
+    if (!id) throw new Error('Cannot claim local data without an authenticated user ID.');
+    const currentOwner = rawGet(OWNER_KEY);
+    if (currentOwner && currentOwner !== id) return null;
+
+    const data = getUnownedData(id);
+    if (!data) return null;
+    rawSet(`et:user:${encodeURIComponent(id)}:unowned-backup`, JSON.stringify(data));
+    const ownedData = { ...(data.legacy || {}), ...(data.local || {}) };
+    delete ownedData.et_sb_migrated;
+    Object.entries(ownedData).forEach(([key, value]) => {
+      const targetKey = namespacedKey(key, id);
+      if (targetKey && rawGet(targetKey) === null) rawSet(targetKey, value);
+    });
+    rawSet(OWNER_KEY, id);
+    return data;
+  }
+
+  window.ETUserStorage = {
+    activate(userId) {
+      if (!userId) throw new Error('A user ID is required to activate user storage.');
+      scope = String(userId);
+      return readScopeData(scope);
+    },
+    activateLocal() {
+      scope = 'local';
+      if (!rawGet(OWNER_KEY)) {
+        const unowned = getUnownedData();
+        const legacy = unowned?.legacy || {};
+        Object.entries(legacy).forEach(([key, value]) => {
+          if (rawGet(namespacedKey(key, 'local')) === null) rawSet(namespacedKey(key, 'local'), value);
+        });
+      }
+      return readScopeData(scope);
+    },
+    deactivate() { scope = null; },
+    getScope() { return scope; },
+    getUnownedData,
+    claimUnownedData,
+    preserveCurrentCache,
+    isUserKey(key) { return USER_KEYS.has(String(key)); },
+  };
+})();

@@ -196,32 +196,8 @@ function goToPublicHome() {
 }
 
 function loadProfile() {
-  // IMPORTANT: Clear any old hardcoded profile data on first load
   const migrationKey = 'profile_v3_cleaned';
-  if (!localStorage.getItem(migrationKey)) {
-    // First time after cleanup - clear old demo profile
-    const stored = localStorage.getItem(PROFILE_KEY);
-    if (stored) {
-      try {
-        const profile = JSON.parse(stored);
-        // If any of the old demo profile data exists, wipe it
-        const oldDemoNames = ['TOM', 'Tom', 'Batman'];
-        const oldDemoHandles = ['TheReal_Tom', 'thereal_tom'];
-        const oldDemoStyles = ['Day Trader', 'Swing Trader'];
-        
-        if ((oldDemoNames.includes(profile.name)) || 
-            (oldDemoHandles.includes(profile.handle)) ||
-            (oldDemoStyles.includes(profile.style))) {
-          console.warn('Old demo profile detected - clearing cache...');
-          localStorage.removeItem(PROFILE_KEY);
-          localStorage.removeItem(AVATAR_PHOTO_KEY);
-          localStorage.removeItem(migrationKey);
-          return {};
-        }
-      } catch(e) {}
-    }
-    localStorage.setItem(migrationKey, '1');
-  }
+  if (!localStorage.getItem(migrationKey)) localStorage.setItem(migrationKey, '1');
   
   try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}'); } catch(e) { return {}; }
 }
