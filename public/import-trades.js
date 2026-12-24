@@ -734,7 +734,7 @@ function renderImportTimezoneOptions(filter) {
     item.onmouseenter = function() { this.style.background = 'var(--bg4)'; };
     item.onmouseleave = function() { this.style.background = 'transparent'; };
     item.onclick = function() { selectImportSourceTimezone(option.value, option.label); };
-    item.innerHTML = `<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:var(--text)">${option.label}</span>`;
+    item.innerHTML = `<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:var(--text)">${etEsc(option.label)}</span>`;
     list.appendChild(item);
   });
 }
@@ -932,9 +932,9 @@ function showImportPreview(trades) {
   trades.slice(0, 10).forEach(t => {
     const pnlColor = t.pnl > 0 ? 'var(--green)' : (t.pnl < 0 ? 'var(--red)' : 'var(--text3)');
     html += '<tr style="border-bottom:1px solid var(--border)">';
-    html += `<td style="padding:5px 4px;font-size:10px">${t.date}</td>`;
-    html += `<td style="padding:5px 4px;font-size:10px">${t.symbol}</td>`;
-    html += `<td style="padding:5px 4px;text-align:center;font-size:10px;color:${t.dir === 'long' ? 'var(--green)' : 'var(--red)'}">${t.dir.substring(0,1).toUpperCase()}</td>`;
+    html += `<td style="padding:5px 4px;font-size:10px">${etEsc(t.date)}</td>`;
+    html += `<td style="padding:5px 4px;font-size:10px">${etEsc(t.symbol)}</td>`;
+    html += `<td style="padding:5px 4px;text-align:center;font-size:10px;color:${t.dir === 'long' ? 'var(--green)' : 'var(--red)'}">${etEsc(t.dir.substring(0,1).toUpperCase())}</td>`;
     html += `<td style="padding:5px 4px;text-align:right;font-size:10px">${t.entry.toFixed(5)}</td>`;
     html += `<td style="padding:5px 4px;text-align:right;font-size:10px">${t.exit.toFixed(5)}</td>`;
     html += `<td style="padding:5px 4px;text-align:right;font-size:10px;color:${pnlColor};font-weight:600">${t.pnl > 0 ? '+' : ''}${t.pnl.toFixed(2)}</td>`;

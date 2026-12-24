@@ -867,19 +867,19 @@ function renderTrades(trades) {
     }
 
     tr.innerHTML = checkboxCell + `
-      <td><span style="font-family:var(--font-mono);font-size:10px;background:var(--bg5);padding:3px 8px;border-radius:5px;white-space:nowrap">${t.account || '—'}</span></td>
-      <td><span style="font-family:var(--font-mono);font-size:11.5px">${t.date}</span><br><span style="font-size:10px;color:var(--text3)">${typeof formatTradeTime === 'function' ? formatTradeTime(t.time) : t.time}</span></td>
+      <td><span style="font-family:var(--font-mono);font-size:10px;background:var(--bg5);padding:3px 8px;border-radius:5px;white-space:nowrap">${etEsc(t.account || '—')}</span></td>
+      <td><span style="font-family:var(--font-mono);font-size:11.5px">${etEsc(t.date)}</span><br><span style="font-size:10px;color:var(--text3)">${etEsc(typeof formatTradeTime === 'function' ? formatTradeTime(t.time) : t.time)}</span></td>
       <td>
         <div class="sym-cell">
           <div class="sym-name">
-            <span class="sym-code">${t.symbol}</span>
+            <span class="sym-code">${etEsc(t.symbol)}</span>
             ${t.combined_count > 1 ? `<span class="sym-badge">x${t.combined_count}</span>` : ''}
             ${t._syncStatus === 'unsynced' ? '<span class="sym-badge" title="Saved locally; waiting to sync">UNSYNCED</span>' : ''}
           </div>
         </div>
       </td>
-      <td>${t.model ? `<span style="font-family:var(--font-mono);font-size:10px;background:var(--ac-15);border:1px solid var(--ac-25);color:#a97de8;padding:3px 8px;border-radius:5px;white-space:nowrap">${t.model}</span>` : '<span style="color:var(--text3);font-size:11px">—</span>'}</td>
-      <td>${t.session ? `<span style="font-family:var(--font-mono);font-size:10px;background:rgba(99,179,237,.1);border:1px solid rgba(99,179,237,.25);color:#63b3ed;padding:3px 8px;border-radius:5px;white-space:nowrap">${t.session}</span>` : '<span style="color:var(--text3);font-size:11px">—</span>'}</td>
+      <td>${t.model ? `<span style="font-family:var(--font-mono);font-size:10px;background:var(--ac-15);border:1px solid var(--ac-25);color:#a97de8;padding:3px 8px;border-radius:5px;white-space:nowrap">${etEsc(t.model)}</span>` : '<span style="color:var(--text3);font-size:11px">—</span>'}</td>
+      <td>${t.session ? `<span style="font-family:var(--font-mono);font-size:10px;background:rgba(99,179,237,.1);border:1px solid rgba(99,179,237,.25);color:#63b3ed;padding:3px 8px;border-radius:5px;white-space:nowrap">${etEsc(t.session)}</span>` : '<span style="color:var(--text3);font-size:11px">—</span>'}</td>
       <td><span class="dir-badge ${t.dir==='long'?'dir-long':'dir-short'}">${t.dir==='long'?'▲ LONG':'▼ SHORT'}</span></td>
       <td style="font-family:var(--font-mono);font-size:12px">${formatPrice(t.symbol, t.entry)}</td>
       <td style="font-family:var(--font-mono);font-size:12px">${exitDisplay}</td>
@@ -1036,7 +1036,7 @@ function toggleListDropdown(type) {
 
   // Always rebuild from persistent list so add/remove changes stick
   const persistentList = type === 'symbol' ? fpSymbolList : fpSessionList;
-  const activeVals = [...$$(`.fpill[data-group="${type}"].active`)].map(b => b.dataset.val);
+  const activeVals = [...$$(`.fpill[data-group="${etEsc(type)}"].active`)].map(b => b.dataset.val);
   list.innerHTML = '';
   const scrollArea = document.createElement('div');
   scrollArea.style.cssText = 'overflow-y:auto;max-height:180px';
@@ -1305,7 +1305,7 @@ function addSymbolFromSearch(sym) {
     b.className = 'fpill'; b.dataset.group = 'symbol'; b.dataset.val = sym;
     b.onclick = () => fpillClick(b);
     b.style.cssText = `display:flex;align-items:center;justify-content:space-between;width:100%;border:none;border-radius:0;padding:8px 14px;background:transparent;border-bottom:${scrollArea.children.length > 0 ? '1px solid rgba(255,255,255,.05)' : 'none'};font-size:12px;font-family:var(--font-body);color:var(--text2);text-align:left;cursor:pointer;transition:background .15s`;
-    b.innerHTML = `<span>${sym}</span><div style="display:flex;align-items:center;gap:8px"><span class="tl-check" style="opacity:0;color:var(--purple);font-size:11px">✓</span><span class="tl-trash" onclick="removeListItem(event,this)" style="opacity:0;color:var(--text2);font-size:11px;cursor:pointer;transition:all .15s;padding:2px 4px;border-radius:4px" onmouseenter="this.style.color='var(--red)';this.style.background='rgba(232,80,74,.1)'" onmouseleave="this.style.color='var(--text2)';this.style.background='transparent'" style="display:flex"><svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2.5h6V4M6 7v5M10 7v5M3 4l1 9.5h8L13 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span></div>`;
+    b.innerHTML = `<span>${etEsc(sym)}</span><div style="display:flex;align-items:center;gap:8px"><span class="tl-check" style="opacity:0;color:var(--purple);font-size:11px">✓</span><span class="tl-trash" onclick="removeListItem(event,this)" style="opacity:0;color:var(--text2);font-size:11px;cursor:pointer;transition:all .15s;padding:2px 4px;border-radius:4px" onmouseenter="this.style.color='var(--red)';this.style.background='rgba(232,80,74,.1)'" onmouseleave="this.style.color='var(--text2)';this.style.background='transparent'" style="display:flex"><svg width="11" height="11" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2.5h6V4M6 7v5M10 7v5M3 4l1 9.5h8L13 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span></div>`;
     b.onmouseenter = () => { if (!b.classList.contains('active')) b.style.background = 'var(--ac-08)'; b.querySelector('.tl-trash').style.opacity='1'; };
     b.onmouseleave = () => { if (!b.classList.contains('active')) b.style.background = 'transparent'; b.querySelector('.tl-trash').style.opacity='0'; };
     scrollArea.prepend(b);
@@ -1391,7 +1391,7 @@ function confirmAddSession() {
   updateListLabel('session');
 }
 function updateListLabel(type) {
-  const active = [...$$(`.fpill[data-group="${type}"].active`)].map(b => b.dataset.val);
+  const active = [...$$(`.fpill[data-group="${etEsc(type)}"].active`)].map(b => b.dataset.val);
   const label  = $(`fp-${type}-label`);
   if (!label) return;
   if (active.length === 0) label.textContent = type === 'symbol' ? 'All Symbols' : 'All Sessions';
@@ -1489,11 +1489,11 @@ function toggleFpAcctDd() {
   );
   dd.innerHTML = opts.map(o => {
     const sel = o.key === current;
-    return `<div onclick="fpAcctSelect('${o.key.replace(/'/g,"\\'")}','${o.label.replace(/'/g,"\\'")}',this)"
+    return `<div onclick="fpAcctSelect('${etJs(o.key)}','${etJs(o.label)}',this)"
       style="padding:8px 12px;font-size:11px;font-family:var(--font-mono);cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:${sel?'var(--purple)':'var(--text2)'};background:${sel?'var(--ac-10)':'transparent'};transition:background .1s"
       onmouseenter="this.style.background='var(--ac-08)';this.style.color='var(--text)'"
       onmouseleave="this.style.background='${sel?'var(--ac-10)':'transparent'}';this.style.color='${sel?'var(--purple)':'var(--text2)'}'">
-      <span>${o.label}</span>
+      <span>${etEsc(o.label)}</span>
       ${sel ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M1.5 6l3 3 6-6" stroke="var(--purple)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}
     </div>`;
   }).join('');
@@ -1947,11 +1947,11 @@ function showDetail(t, row) {
     <div class="detail-pnl">
       <div class="detail-pnl-label">Net P&L</div>
       <div class="detail-pnl-val" style="color:${isPos?'var(--green)':'var(--red)'}">${isPos?'+':'-'}\$${Math.abs(t.pnl).toFixed(2)}</div>
-      <div class="detail-pnl-pct" style="color:${isPos?'var(--green)':'var(--red)'}">${isPos?'WIN':'LOSS'} · ${t.setup}</div>
+      <div class="detail-pnl-pct" style="color:${isPos?'var(--green)':'var(--red)'}">${isPos?'WIN':'LOSS'} · ${etEsc(t.setup)}</div>
     </div>
     <div class="detail-divider"></div>
     <div class="detail-grid">
-      <div class="dg-item"><div class="dg-label">Date</div><div class="dg-val mono">${t.date} ${typeof formatTradeTime === 'function' ? formatTradeTime(t.time) : t.time}</div></div>
+      <div class="dg-item"><div class="dg-label">Date</div><div class="dg-val mono">${etEsc(t.date)} ${etEsc(typeof formatTradeTime === 'function' ? formatTradeTime(t.time) : t.time)}</div></div>
       <div class="dg-item"><div class="dg-label">Direction</div><div class="dg-val"><span class="dir-badge ${t.dir==='long'?'dir-long':'dir-short'}">${t.dir==='long'?'▲ LONG':'▼ SHORT'}</span></div></div>
       <div class="dg-item"><div class="dg-label">Entry</div><div class="dg-val mono">${formatPrice(t.symbol, t.entry)}</div></div>
       ${!t._isGrouped ? `<div class="dg-item"><div class="dg-label">Exit</div><div class="dg-val mono">${formatPrice(t.symbol, t.exit)}</div></div>` : ''}
@@ -1959,8 +1959,8 @@ function showDetail(t, row) {
       <div class="dg-item"><div class="dg-label">Commission</div><div class="dg-val mono c-red">-\$${(t._isGrouped ? t._combinedComm : t.comm).toFixed(2)}</div></div>
       <div class="dg-item"><div class="dg-label">Stop Loss</div><div class="dg-val mono" style="color:var(--red)">${t.sl ? formatPrice(t.symbol, t.sl) : '—'}</div></div>
       <div class="dg-item"><div class="dg-label">Take Profit</div><div class="dg-val mono" style="color:var(--green)">${t.tp ? formatPrice(t.symbol, t.tp) : '—'}</div></div>
-      <div class="dg-item"><div class="dg-label">Account</div><div class="dg-val">${t.account || '—'}</div></div>
-      <div class="dg-item"><div class="dg-label">Session</div><div class="dg-val">${t.session}</div></div>
+      <div class="dg-item"><div class="dg-label">Account</div><div class="dg-val">${etEsc(t.account || '—')}</div></div>
+      <div class="dg-item"><div class="dg-label">Session</div><div class="dg-val">${etEsc(t.session)}</div></div>
       <div class="dg-item"><div class="dg-label">Rating</div><div class="dg-val"><span style="color:#f5c542">${'★'.repeat(t.rating)}</span><span style="color:#f5c542;opacity:.25">${'★'.repeat(5-t.rating)}</span></div></div>
     </div>
     ${exitDisplay ? '<div class="detail-divider"></div>' + exitDisplay : ''}
@@ -1968,12 +1968,12 @@ function showDetail(t, row) {
     <div id="detail-img-section"><!-- images injected by JS --></div>
     <div>
       <div class="dg-label" style="margin-bottom:6px">Notes</div>
-      <div class="detail-note">${t.notes||'No notes added.'}</div>
+      <div class="detail-note">${etEsc(t.notes||'No notes added.')}</div>
     </div>
     ${t.emotions?.length ? `
     <div>
       <div class="dg-label" style="margin-bottom:7px">Emotions / Tags</div>
-      <div class="detail-tags">${t.emotions.map(e=>`<span style="padding:3px 9px;border-radius:20px;font-size:11px;background:var(--bg5);border:1px solid var(--border2);color:var(--text2)">${e}</span>`).join('')}</div>
+      <div class="detail-tags">${t.emotions.map(e=>`<span style="padding:3px 9px;border-radius:20px;font-size:11px;background:var(--bg5);border:1px solid var(--border2);color:var(--text2)">${etEsc(e)}</span>`).join('')}</div>
     </div>` : ''}
   `;
   // Set current trade ID immediately so upload works right away
@@ -2145,7 +2145,7 @@ function initEquityChart() {
       const diffStr = (diff >= 0 ? '+' : '-') + '$' + Math.abs(diff).toFixed(2);
       const diffColor = diff >= 0 ? 'var(--green)' : 'var(--red)';
       dashRefCard.innerHTML = `
-        <div style="color:${found.color};font-weight:600;font-size:11px;margin-bottom:6px;letter-spacing:.04em">${found.label}</div>
+        <div style="color:${found.color};font-weight:600;font-size:11px;margin-bottom:6px;letter-spacing:.04em">${etEsc(found.label)}</div>
         <div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:3px">
           <span style="color:var(--text3)">Target</span>
           <span style="color:var(--text);font-weight:600">$${found.value.toFixed(2)}</span>
@@ -2986,8 +2986,8 @@ function rebuildSetupCard() {
   const setupChecks = $('setup-filter-checks');
   if (setupChecks) setupChecks.innerHTML = window._allSetupModels.map(name => `
     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0">
-      <input type="checkbox" data-model="${name}" ${window._setupFilter.has(name) ? 'checked' : ''} onchange="setupFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
-      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${name}</span>
+      <input type="checkbox" data-model="${etEsc(name)}" ${window._setupFilter.has(name) ? 'checked' : ''} onchange="setupFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
+      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${etEsc(name)}</span>
     </label>`).join('');
   renderSetupDistrib(setupArr);
 }
@@ -3008,8 +3008,8 @@ function rebuildSessionCard() {
   const sessionChecks = $('session-filter-checks');
   if (sessionChecks) sessionChecks.innerHTML = window._allSessionNames.map(name => `
     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0">
-      <input type="checkbox" data-session="${name}" ${window._sessionFilter.has(name) ? 'checked' : ''} onchange="sessionFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
-      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${name}</span>
+      <input type="checkbox" data-session="${etEsc(name)}" ${window._sessionFilter.has(name) ? 'checked' : ''} onchange="sessionFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
+      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${etEsc(name)}</span>
     </label>`).join('');
   renderSessionDistrib(sessionArr);
 }
@@ -3081,7 +3081,7 @@ function buildAnAccountBar() {
 
   const sectionLabel = (label, count) => `
     <div style="padding:8px 10px 4px;font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase;display:flex;align-items:center;gap:10px">
-      <span>${label}</span>
+      <span>${etEsc(label)}</span>
       <span style="flex:1;height:1px;background:var(--border)"></span>
       <span style="background:var(--bg5);color:var(--text3);border-radius:10px;padding:3px 8px;font-size:11px">${count}</span>
     </div>`;
@@ -3094,7 +3094,7 @@ function buildAnAccountBar() {
         style="display:flex;align-items:center;gap:10px;padding:9px 10px;cursor:pointer;flex:1;min-width:0">
         <div style="flex-shrink:0">${accountNumberHTML(i + 1, 30, 8)}</div>
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:600;color:${selected ? 'var(--text)' : 'var(--text2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.firm}</div>
+          <div style="font-size:14px;font-weight:600;color:${selected ? 'var(--text)' : 'var(--text2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${etEsc(a.firm)}</div>
           <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-top:1px">${formatAccountPhase(a)} · ${a.balance}</div>
         </div>
         <div style="flex-shrink:0">${selected ? '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" style="margin-top:2px"><path d="M2.5 8.5l4 4 7-8" stroke="var(--purple)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</div>
@@ -3220,8 +3220,8 @@ function syncModelDropdownFromPlaybooks() {
     const isSelected = name === currentVal;
     return `<div class="mdl-opt${isSelected ? ' selected' : ''}" onclick="selectModel('${esc}')" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px 8px 12px;cursor:pointer;transition:background .12s" onmouseenter="this.style.background='var(--ac-10)'" onmouseleave="this.style.background='${isSelected ? 'var(--ac-14)' : 'transparent'}'">
       <div style="display:flex;align-items:center;gap:7px">
-        <span style="font-size:13px">${p.emoji || '📋'}</span>
-        <span class="mdl-opt-label" style="font-family:var(--font-mono);font-size:12.5px;color:var(--text)">${name}</span>
+        <span style="font-size:13px">${etEsc(p.emoji || '📋')}</span>
+        <span class="mdl-opt-label" style="font-family:var(--font-mono);font-size:12.5px;color:var(--text)">${etEsc(name)}</span>
       </div>
       ${p.avgR ? `<span style="font-family:var(--font-mono);font-size:10.5px;color:var(--green);opacity:.82">${p.avgR}</span>` : ''}
     </div>`;
@@ -3422,8 +3422,8 @@ function renderDayHeatmap() {
 
     dh.innerHTML = filtered.map(name => {
       const d = dayMap[name] || {pnl:0,trades:0};
-      return `<div class="hday ${d.pnl>0?'hday-pos':d.pnl<0?'hday-neg':'hday-neu'}" style="width:${cardW};min-width:0;flex-shrink:0;padding:${padding};cursor:${d.trades>0?'pointer':'default'};transition:transform .15s" ${d.trades>0?`onclick="navigateToLog({type:'day',value:'${name}'})" title="View ${d.trades} ${name} trade${d.trades!==1?'s':''}" onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform=''"`:''}>
-        <div class="hday-name" style="font-size:${nameSize};margin-bottom:${filtered.length===1?'10px':'7px'}">${name}</div>
+      return `<div class="hday ${d.pnl>0?'hday-pos':d.pnl<0?'hday-neg':'hday-neu'}" style="width:${cardW};min-width:0;flex-shrink:0;padding:${padding};cursor:${d.trades>0?'pointer':'default'};transition:transform .15s" ${d.trades>0?`onclick="navigateToLog({type:'day',value:'${etEsc(name)}'})" title="View ${d.trades} ${etEsc(name)} trade${d.trades!==1?'s':''}" onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform=''"`:''}>
+        <div class="hday-name" style="font-size:${nameSize};margin-bottom:${filtered.length===1?'10px':'7px'}">${etEsc(name)}</div>
         <div class="hday-val" style="color:${d.pnl>0?'var(--green)':d.pnl<0?'var(--red)':'var(--text3)'};font-size:${valSize}">${d.trades>0?(d.pnl>0?'+':'')+'\$'+Math.abs(d.pnl).toFixed(2):'—'}</div>
         <div class="hday-trades" style="font-size:${subSize};margin-top:${filtered.length===1?'8px':'5px'}">${d.trades||0} trade${d.trades!==1?'s':''}</div>
       </div>`;
@@ -3437,8 +3437,8 @@ function renderDayHeatmap() {
     const cellW = `calc((100% - ${(cols-1) * 6}px) / ${cols})`;
     const cards = filtered.map(name => {
       const d = dayMap[name] || {pnl:0,trades:0};
-      return `<div class="hday ${d.pnl>0?'hday-pos':d.pnl<0?'hday-neg':'hday-neu'}" style="cursor:${d.trades>0?'pointer':'default'};transition:transform .15s" ${d.trades>0?`onclick="navigateToLog({type:'day',value:'${name}'})" title="View ${d.trades} ${name} trade${d.trades!==1?'s':''}" onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform=''"`:''}>
-        <div class="hday-name">${name}</div>
+      return `<div class="hday ${d.pnl>0?'hday-pos':d.pnl<0?'hday-neg':'hday-neu'}" style="cursor:${d.trades>0?'pointer':'default'};transition:transform .15s" ${d.trades>0?`onclick="navigateToLog({type:'day',value:'${etEsc(name)}'})" title="View ${d.trades} ${etEsc(name)} trade${d.trades!==1?'s':''}" onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform=''"`:''}>
+        <div class="hday-name">${etEsc(name)}</div>
         <div class="hday-val" style="color:${d.pnl>0?'var(--green)':d.pnl<0?'var(--red)':'var(--text3)'}">${d.trades>0?(d.pnl>0?'+':'')+'\$'+Math.abs(d.pnl).toFixed(2):'—'}</div>
         <div class="hday-trades">${d.trades||0} trade${d.trades!==1?'s':''}</div>
       </div>`;
@@ -3447,8 +3447,8 @@ function renderDayHeatmap() {
     if (remainder > 0) {
       const orphanCards = filtered.slice(-remainder).map(name => {
         const d = dayMap[name] || {pnl:0,trades:0};
-        return `<div class="hday ${d.pnl>0?'hday-pos':d.pnl<0?'hday-neg':'hday-neu'}" style="width:${cellW};flex-shrink:0;cursor:${d.trades>0?'pointer':'default'};transition:transform .15s" ${d.trades>0?`onclick="navigateToLog({type:'day',value:'${name}'})" title="View ${d.trades} ${name} trade${d.trades!==1?'s':''}" onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform=''"`:''}>
-          <div class="hday-name">${name}</div>
+        return `<div class="hday ${d.pnl>0?'hday-pos':d.pnl<0?'hday-neg':'hday-neu'}" style="width:${cellW};flex-shrink:0;cursor:${d.trades>0?'pointer':'default'};transition:transform .15s" ${d.trades>0?`onclick="navigateToLog({type:'day',value:'${etEsc(name)}'})" title="View ${d.trades} ${etEsc(name)} trade${d.trades!==1?'s':''}" onmouseenter="this.style.transform='scale(1.04)'" onmouseleave="this.style.transform=''"`:''}>
+          <div class="hday-name">${etEsc(name)}</div>
           <div class="hday-val" style="color:${d.pnl>0?'var(--green)':d.pnl<0?'var(--red)':'var(--text3)'}">${d.trades>0?(d.pnl>0?'+':'')+'\$'+Math.abs(d.pnl).toFixed(2):'—'}</div>
           <div class="hday-trades">${d.trades||0} trade${d.trades!==1?'s':''}</div>
         </div>`;
@@ -3547,10 +3547,10 @@ function renderSetupDistrib(setupArr) {
         return `<div class="distrib-item" style="cursor:pointer;border-radius:6px;padding:3px 4px;margin:-3px -4px;transition:background .15s"
           data-ids="${safeIds}"
           onclick="navigateToLog({type:'ids',value:this.dataset.ids?this.dataset.ids.split(','):[]})"
-          title="View ${count} ${name} trade${count!==1?'s':''} in Trade Log"
+          title="View ${count} ${etEsc(name)} trade${count!==1?'s':''} in Trade Log"
           onmouseenter="this.style.background='var(--ac-08)'"
           onmouseleave="this.style.background=''">
-          <div class="distrib-label">${name}</div>
+          <div class="distrib-label">${etEsc(name)}</div>
           <div class="distrib-bar-bg">
             <div class="distrib-bar-fill" style="width:${pct}%;background:var(--purple)">
               ${pct >= 15 ? `<span class="distrib-bar-count">${count}</span>` : ''}
@@ -3612,10 +3612,10 @@ function renderSessionDistrib(sessionArr) {
       const wr = v.trades ? ((v.wins/v.trades)*100).toFixed(0) : 0;
       const barW = (Math.abs(v.pnl)/maxAbsSession*100).toFixed(1);
       const col  = v.pnl>=0?'var(--green)':'var(--red)';
-      return `<div style="display:flex;flex-direction:column;gap:5px;cursor:pointer;border-radius:6px;padding:4px 6px;margin:-4px -6px;transition:background .15s" onclick="navigateToLog({type:'session',value:'${name}'})" title="View ${v.trades} ${name} trade${v.trades!==1?'s':''}" onmouseenter="this.style.background='var(--ac-08)'" onmouseleave="this.style.background=''">
+      return `<div style="display:flex;flex-direction:column;gap:5px;cursor:pointer;border-radius:6px;padding:4px 6px;margin:-4px -6px;transition:background .15s" onclick="navigateToLog({type:'session',value:'${etJs(name)}'})" title="View ${v.trades} ${etEsc(name)} trade${v.trades!==1?'s':''}" onmouseenter="this.style.background='var(--ac-08)'" onmouseleave="this.style.background=''">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <div>
-            <span style="font-size:11px;font-family:var(--font-mono);color:var(--text);letter-spacing:.04em">${name}</span>
+            <span style="font-size:11px;font-family:var(--font-mono);color:var(--text);letter-spacing:.04em">${etEsc(name)}</span>
             <span style="font-size:9px;color:var(--text3);font-family:var(--font-mono);margin-left:8px">${v.trades}T · ${wr}%WR</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px">
@@ -3734,8 +3734,8 @@ function initAnalyticsCharts() {
   const setupChecks = $('setup-filter-checks');
   if(setupChecks) setupChecks.innerHTML = window._allSetupModels.map(name=>`
     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0">
-      <input type="checkbox" data-model="${name}" ${window._setupFilter.has(name)?'checked':''} onchange="setupFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
-      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${name}</span>
+      <input type="checkbox" data-model="${etEsc(name)}" ${window._setupFilter.has(name)?'checked':''} onchange="setupFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
+      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${etEsc(name)}</span>
     </label>`).join('');
   renderSetupDistrib(setupArr);
 
@@ -3756,8 +3756,8 @@ function initAnalyticsCharts() {
   const sessionChecks = $('session-filter-checks');
   if(sessionChecks) sessionChecks.innerHTML = window._allSessionNames.map(name=>`
     <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0">
-      <input type="checkbox" data-session="${name}" ${window._sessionFilter.has(name)?'checked':''} onchange="sessionFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
-      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${name}</span>
+      <input type="checkbox" data-session="${etEsc(name)}" ${window._sessionFilter.has(name)?'checked':''} onchange="sessionFilterChange()" style="accent-color:var(--purple);width:12px;height:12px;cursor:pointer">
+      <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px">${etEsc(name)}</span>
     </label>`).join('');
   renderSessionDistrib(sessionArr);
   if (typeof renderTimePerformanceHeatmap === 'function') renderTimePerformanceHeatmap();
@@ -3797,11 +3797,11 @@ function initAnalyticsCharts() {
           ).join('')
         + '</div>'
       : '';
-    return `<tr style="cursor:pointer;transition:background .12s" onclick="navigateToLog({type:'symbol',value:'${sym}'})" title="View ${v.trades} ${sym} trade${v.trades!==1?'s':''}" onmouseenter="this.style.background='var(--ac-07)'" onmouseleave="this.style.background=''">
+    return `<tr style="cursor:pointer;transition:background .12s" onclick="navigateToLog({type:'symbol',value:'${etJs(sym)}'})" title="View ${v.trades} ${etEsc(sym)} trade${v.trades!==1?'s':''}" onmouseenter="this.style.background='var(--ac-07)'" onmouseleave="this.style.background=''">
       <td>
-        <div class="sym-cell"><div class="sym-icon">${sym.slice(0,2)}</div>
+        <div class="sym-cell"><div class="sym-icon">${etEsc(sym.slice(0,2))}</div>
           <div>
-            <div class="sym-name">${sym}</div>
+            <div class="sym-name">${etEsc(sym)}</div>
             ${acctTags}
           </div>
         </div>
@@ -4189,8 +4189,8 @@ function initScorecard() {
     return `<tr style="border-bottom:1px solid var(--border);transition:background .12s;cursor:default" title="${tooltip}" onmouseenter="this.style.background='var(--bg4)'" onmouseleave="this.style.background='transparent'">
       <td style="padding:9px 10px;text-align:center;font-size:11px;color:var(--text3);font-family:var(--font-mono)">${i + 1}</td>
       <td style="padding:9px 10px;text-align:center">
-        <div style="font-family:var(--font-display);font-weight:700;font-size:12.5px">${t.symbol}</div>
-        <div style="font-size:9.5px;color:var(--text3);font-family:var(--font-mono)">${t.date}</div>
+        <div style="font-family:var(--font-display);font-weight:700;font-size:12.5px">${etEsc(t.symbol)}</div>
+        <div style="font-size:9.5px;color:var(--text3);font-family:var(--font-mono)">${etEsc(t.date)}</div>
       </td>
       <td style="padding:9px 10px;text-align:center;font-family:var(--font-mono);font-size:11px;font-weight:700;color:${resultColor}">${t.result}</td>
       <td style="padding:9px 10px;text-align:right;font-family:var(--font-mono);font-size:12px;font-weight:600;color:${t.pnl>=0?'var(--green)':'var(--red)'}">${t.pnl>=0?'+':'-'}$${Math.abs(t.pnl).toFixed(2)}</td>
@@ -4235,13 +4235,13 @@ function initPlaybook() {
       <!-- Top row: emoji + name + avgR badge -->
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
         <div style="display:flex;align-items:center;gap:9px">
-          <div style="width:36px;height:36px;border-radius:9px;background:var(--ac-18);border:1px solid var(--ac-30);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">${p.emoji||'📋'}</div>
-          <div style="font-family:var(--font-display);font-weight:600;font-size:13.5px;line-height:1.2">${p.name}</div>
+          <div style="width:36px;height:36px;border-radius:9px;background:var(--ac-18);border:1px solid var(--ac-30);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">${etEsc(p.emoji||'📋')}</div>
+          <div style="font-family:var(--font-display);font-weight:600;font-size:13.5px;line-height:1.2">${etEsc(p.name)}</div>
         </div>
         <span class="badge badge-green" style="white-space:nowrap">${p.avgR ? 'RR: '+p.avgR : '—'}</span>
       </div>
       <!-- Description -->
-      <div style="font-size:11.5px;color:var(--text2);line-height:1.55;margin-bottom:10px;flex:1">${p.desc||''}</div>
+      <div style="font-size:11.5px;color:var(--text2);line-height:1.55;margin-bottom:10px;flex:1">${etEsc(p.desc||'')}</div>
       <!-- Image thumbnails -->
       ${hasImgs?`<div style="display:grid;grid-template-columns:repeat(${Math.min(p.images.length,3)},1fr);gap:5px;margin-bottom:10px">${thumbs}</div>`:''}
       <!-- Stats row -->
@@ -4392,7 +4392,7 @@ function openPlaybookModal(idx) {
       const lbl = $('pb-avgr-label');
       if (lbl) { lbl.textContent = savedRR || 'Select range...'; lbl.style.color = savedRR ? 'var(--text)' : 'var(--text3)'; }
       // Set title to the playbook name
-      if (title) title.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 3C8 3 5 2 2 3v9c3-1 6 0 6 0V3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M8 3c0 0 3-1 6 0v9c-3-1-6 0-6 0V3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg> ${p.name || 'Edit Playbook'}`;
+      if (title) title.innerHTML = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 3C8 3 5 2 2 3v9c3-1 6 0 6 0V3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/><path d="M8 3c0 0 3-1 6 0v9c-3-1-6 0-6 0V3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg> ${etEsc(p.name || 'Edit Playbook')}`;
       if (saveBtn) saveBtn.textContent = 'Save Changes';
     }
   } else {
@@ -4523,7 +4523,7 @@ function confirmDeletePlaybook(idx) {
 
   _acctConfirm(
     '⚠️ Delete Playbook',
-    `Delete <strong>${label}</strong>?`,
+    `Delete <strong>${etEsc(label)}</strong>?`,
     'Delete Playbook',
     'danger',
     () => deletePlaybook(idx)
@@ -4577,7 +4577,7 @@ function pbRenderModalImages() {
       <input
         type="text"
         placeholder="Add label..."
-        value="${(img.label||'').replace(/"/g,'&quot;')}"
+        value="${etEsc(img.label||'')}"
         oninput="pbSetImgLabel(${i},this.value)"
         onclick="event.stopPropagation()"
         style="width:100%;background:var(--bg4);border:1px solid var(--border2);border-radius:6px;padding:4px 7px;font-size:10px;color:var(--text2);font-family:var(--font-body);outline:none;box-sizing:border-box;transition:border-color .15s"
@@ -5001,7 +5001,7 @@ function saveTrade() {
           _saveTradeInProgress = false;
           showConfirmModal(
             '⚠️ Account Already Breached',
-            `<strong>${_warnAcct.firm}</strong> has already breached its risk rules.<br><br>Adding trades to a breached account won't change its status. Do you still want to save this trade?`,
+            `<strong>${etEsc(_warnAcct.firm)}</strong> has already breached its risk rules.<br><br>Adding trades to a breached account won't change its status. Do you still want to save this trade?`,
             'Save Anyway',
             'Cancel',
             'danger',
@@ -5541,7 +5541,7 @@ function renderAllAccountsSection() {
         <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0">
           <div style="flex-shrink:0">${accountNumberHTML(i + 1, 42, 10)}</div>
           <div style="display:flex;align-items:center;gap:8px;min-width:0">
-            <div style="font-family:var(--font-display);font-size:19px;font-weight:500;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.firm}</div>
+            <div style="font-family:var(--font-display);font-size:19px;font-weight:500;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${etEsc(a.firm)}</div>
             <span style="background:var(--ac-12);color:#a97de8;border:1px solid var(--ac-30);padding:4px 12px;border-radius:5px;font-size:12px;font-family:var(--font-mono);font-weight:500">${formatAccountPhase(a)}</span>
           </div>
         </div>
@@ -5720,7 +5720,7 @@ function renderAcctList() {
           ${accountNumberHTML(i + 1, 28, 7)}
         </div>
         <div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px">
-          <div style="font-size:14.5px;font-weight:600;color:${isSelected?'var(--text)':'var(--text2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.firm}</div>
+          <div style="font-size:14.5px;font-weight:600;color:${isSelected?'var(--text)':'var(--text2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${etEsc(a.firm)}</div>
           <div style="font-size:12px;color:var(--text3);font-family:var(--font-mono);white-space:nowrap">${phaseLabel}</div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0;margin-left:8px">
@@ -5733,7 +5733,7 @@ function renderAcctList() {
 
   const sectionLabel = (label, count) =>
     `<div style="padding:6px 14px 4px;font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase;display:flex;align-items:center;gap:10px">
-      <span>${label}</span>
+      <span>${etEsc(label)}</span>
       <span style="flex:1;height:1px;background:var(--border)"></span>
       <span style="background:var(--bg5);color:var(--text3);border-radius:10px;padding:3px 8px;font-size:11px">${count}</span>
     </div>`;
@@ -5969,7 +5969,7 @@ function renderTopbarAcctList() {
           ${accountNumberHTML(i + 1, 30, 8)}
         </div>
         <div style="flex:1;min-width:0">
-          <div style="font-size:14px;font-weight:600;color:${isSelected?'var(--text)':'var(--text2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.firm}</div>
+          <div style="font-size:14px;font-weight:600;color:${isSelected?'var(--text)':'var(--text2)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${etEsc(a.firm)}</div>
           <div style="font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-top:1px">${formatAccountPhase(a)} · ${a.balance}</div>
         </div>
         <div style="flex-shrink:0">
@@ -5981,7 +5981,7 @@ function renderTopbarAcctList() {
 
   const sectionLabel = (label, count) => `
     <div style="padding:8px 10px 4px;font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase;display:flex;align-items:center;gap:10px">
-      <span>${label}</span>
+      <span>${etEsc(label)}</span>
       <span style="flex:1;height:1px;background:var(--border)"></span>
       <span style="background:var(--bg5);color:var(--text3);border-radius:10px;padding:3px 8px;font-size:11px">${count}</span>
     </div>`;
@@ -6507,7 +6507,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const key = a.key || a.phase;
       const el = document.createElement('div');
       el.className = 'mdl-opt mdl-opt-deletable';
-      el.innerHTML = `<span class="mdl-opt-label">${key}</span><button class="mdl-del-btn" onclick="deleteAccountOpt(event,this)"><svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>`;
+      el.innerHTML = `<span class="mdl-opt-label">${etEsc(key)}</span><button class="mdl-del-btn" onclick="deleteAccountOpt(event,this)"><svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>`;
       el.onclick = () => selectAccount(key);
       fAcctList.appendChild(el);
     });
@@ -7997,8 +7997,8 @@ function renderAcmPhaseOptions() {
   const current = $('acm-phase') ? $('acm-phase').value : '';
   list.innerHTML = _ACM_CHALLENGE_TYPES.map(type => {
     const active = type === current;
-    return `<div onclick="selectAcmPhase('${type}')" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-family:var(--font-body);color:${active?'var(--purple)':'var(--text2)'};background:${active?'var(--ac-12)':'transparent'};transition:background .12s" onmouseenter="this.style.background='var(--ac-08)'" onmouseleave="this.style.background='${active?'var(--ac-12)':'transparent'}'">
-      <span>${type}</span>
+    return `<div onclick="selectAcmPhase('${etJs(type)}')" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;cursor:pointer;font-size:13px;font-family:var(--font-body);color:${active?'var(--purple)':'var(--text2)'};background:${active?'var(--ac-12)':'transparent'};transition:background .12s" onmouseenter="this.style.background='var(--ac-08)'" onmouseleave="this.style.background='${active?'var(--ac-12)':'transparent'}'">
+      <span>${etEsc(type)}</span>
       ${active ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M1.5 6l3 3 6-6" stroke="var(--purple)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}
     </div>`;
   }).join('');
@@ -8850,7 +8850,7 @@ function renderAccountsPage() {
           <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px">
             <!-- FCFS number badge — click to rename -->
             <span class="acct-num-badge" onclick="event.stopPropagation();${acctSelectMode ? '' : `editAcctLabel(${a.id})`}" title="Click to rename label">#${displayLabel}</span>
-            <div style="font-family:var(--font-display);font-size:17px;font-weight:600;color:var(--text)">${a.firm}</div>
+            <div style="font-family:var(--font-display);font-size:17px;font-weight:600;color:var(--text)">${etEsc(a.firm)}</div>
             ${status === 'breached' ? (() => {
               const phaseStr = (a.phase || '').toLowerCase();
               const isChallenge = /phase [123]|eval|challenge/i.test(phaseStr) && !/funded/i.test(phaseStr);
@@ -8900,7 +8900,7 @@ function renderAccountsPage() {
       </div>
 
 
-      ${a.notes ? `<div style="font-size:11px;color:var(--text3);font-family:var(--font-body);padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:14px;line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;position:relative" onclick="${acctSelectMode ? `toggleAccountSelection(${a.id})` : `openAccountDetail(${a.id})`}">${a.notes}</div>` : ''}
+      ${a.notes ? `<div style="font-size:11px;color:var(--text3);font-family:var(--font-body);padding-bottom:14px;border-bottom:1px solid var(--border);margin-bottom:14px;line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;position:relative" onclick="${acctSelectMode ? `toggleAccountSelection(${a.id})` : `openAccountDetail(${a.id})`}">${etEsc(a.notes)}</div>` : ''}
 
       ${status === 'breached' ? (() => {
         const reasons = computeBreachReason(a);
@@ -9018,7 +9018,7 @@ function deleteAccountCard(id) {
   if (!a) return;
   _acctConfirm(
     '⚠️ Delete Account',
-    `Delete <strong>${a.firm} — ${a.phase}</strong>? Trades linked to it will remain but won\'t appear under any account.`,
+    `Delete <strong>${etEsc(a.firm)} — ${etEsc(a.phase)}</strong>? Trades linked to it will remain but won\'t appear under any account.`,
     'Delete',
     function() {
       const idx = ACCOUNTS.findIndex(x => x.id === id);
@@ -9253,15 +9253,15 @@ function openAccountDetail(id) {
       <div style="display:flex;align-items:flex-start;gap:14px">
         <div style="width:52px;height:52px;border-radius:14px;background:var(--bg3);border:1px solid var(--border);overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative">
           <img id="acct-detail-avatar-img" src="${a.avatar||''}" alt="Account Photo" style="display:${a.avatar ? 'block' : 'none'};width:100%;height:100%;object-fit:cover"> 
-          <span id="acct-detail-avatar-fallback" style="display:${a.avatar ? 'none' : 'flex'};font-size:16px;font-family:var(--font-display);font-weight:700;color:#fff">${(a.firm||'').slice(0,2).toUpperCase()}</span>
+          <span id="acct-detail-avatar-fallback" style="display:${a.avatar ? 'none' : 'flex'};font-size:16px;font-family:var(--font-display);font-weight:700;color:#fff">${etEsc((a.firm||'').slice(0,2).toUpperCase())}</span>
         </div>
         <div style="min-width:0;flex:1">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <div style="font-size:17px;font-weight:700;color:var(--text);font-family:var(--font-display);margin-bottom:4px">${a.firm}</div>
+            <div style="font-size:17px;font-weight:700;color:var(--text);font-family:var(--font-display);margin-bottom:4px">${etEsc(a.firm)}</div>
             <div style="font-size:13px;font-family:var(--font-mono);font-weight:600;color:${status === 'active' ? 'var(--green)' : status==='breached' ? 'var(--red)' : 'var(--blue)'};background:${status === 'active' ? 'rgba(46,204,138,.12)' : status==='breached' ? 'rgba(232,80,74,.12)' : 'rgba(77,142,240,.12)'};border:1px solid ${status === 'active' ? 'rgba(46,204,138,.25)' : status==='breached' ? 'rgba(232,80,74,.25)' : 'rgba(77,142,240,.25)'};border-radius:999px;padding:6px 10px;white-space:nowrap;letter-spacing:.08em;text-transform:uppercase">${statusLabel}</div>
             <div style="font-size:13px;font-family:var(--font-mono);font-weight:600;color:${a.startBal >= 0 ? 'var(--green)' : 'var(--red)'};background:${a.startBal >= 0 ? 'rgba(46,204,138,.12)' : 'rgba(232,80,74,.12)'};border:1px solid ${a.startBal >= 0 ? 'rgba(46,204,138,.25)' : 'rgba(232,80,74,.25)'};border-radius:999px;padding:6px 10px;white-space:nowrap;letter-spacing:.08em;text-transform:uppercase">Balance $${Number(a.startBal||0).toLocaleString()}</div>
           </div>
-          <div style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${a.phase}</div>
+          <div style="font-size:12px;color:var(--text3);font-family:var(--font-mono)">${etEsc(a.phase)}</div>
         </div>
       </div>
 
@@ -9300,7 +9300,7 @@ function openAccountDetail(id) {
         <div style="display:flex;flex-wrap:wrap;gap:10px">${leverageHtml}</div>
       </div>
 
-      ${a.notes ? `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:14px;padding:14px;font-size:13px;color:var(--text2);font-family:var(--font-body);line-height:1.6">${a.notes}</div>` : ''}
+      ${a.notes ? `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:14px;padding:14px;font-size:13px;color:var(--text2);font-family:var(--font-body);line-height:1.6">${etEsc(a.notes)}</div>` : ''}
 
       <div style="display:flex;justify-content:flex-end;gap:10px">
         <button onclick="closeAccountDetail()" style="padding:10px 16px;border-radius:10px;border:1px solid var(--border);background:var(--bg4);color:var(--text2);font-family:var(--font-body);font-size:13px;cursor:pointer;transition:all .15s">Close</button>
@@ -9608,7 +9608,7 @@ function deleteAccountFromModal() {
   closeAccountModal();
   _acctConfirm(
     '⚠️ Delete Account',
-    `Delete <strong>${a.firm} — ${a.phase}</strong>? Trades linked to it will remain but won\'t appear under any account.`,
+    `Delete <strong>${etEsc(a.firm)} — ${etEsc(a.phase)}</strong>? Trades linked to it will remain but won\'t appear under any account.`,
     'Delete',
     function() {
       const idx = ACCOUNTS.findIndex(x => x.id === idToDelete);
@@ -10052,7 +10052,7 @@ function renderHiddenAccounts() {
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:20px;opacity:.6;position:relative">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px">
         <div style="flex:1">
-          <div style="font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--text2)">${a.firm}</div>
+          <div style="font-family:var(--font-display);font-size:15px;font-weight:700;color:var(--text2)">${etEsc(a.firm)}</div>
           <div style="font-size:11px;color:var(--text4);font-family:var(--font-mono);margin-top:2px">${formatAccountPhase(a)}</div>
         </div>
         <div style="font-family:var(--font-mono);font-size:17px;font-weight:700;color:${pnlColor}">${pnlStr}</div>

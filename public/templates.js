@@ -684,7 +684,7 @@ function confirmDeleteAccount(acctId) {
   const tradeCount = TRADES.filter(t => (t.account||'') === name).length;
   showConfirmModal(
     '🗑️ Delete Account',
-    `Delete <strong>${name}</strong>?${tradeCount > 0 ? `<br><br><span style="color:var(--amber)">⚠️ This account has <strong>${tradeCount} trade${tradeCount!==1?'s':''}</strong> linked to it. The trades will remain in your journal but will no longer be associated with an account.</span>` : ''}`,
+    `Delete <strong>${etEsc(name)}</strong>?${tradeCount > 0 ? `<br><br><span style="color:var(--amber)">⚠️ This account has <strong>${tradeCount} trade${tradeCount!==1?'s':''}</strong> linked to it. The trades will remain in your journal but will no longer be associated with an account.</span>` : ''}`,
     'Delete Account',
     'Cancel',
     'danger',
@@ -1818,7 +1818,7 @@ function buildAccountPicker() {
     const count = TRADES.filter(t => (t.account||'Unknown') === name).length;
     const short = name.length > 28 ? name.substring(0,28)+'…' : name;
     const isSelected = _expSelectedAccounts.size === 0 || _expSelectedAccounts.has(name);
-    return `<div id="exp-acct-btn-${btoa(name).replace(/=/g,'')}" onclick="toggleExpAccount('${name.replace(/'/g,"\'")}', this)"
+    return `<div id="exp-acct-btn-${btoa(name).replace(/=/g,'')}" onclick="toggleExpAccount('${etJs(name)}', this)"
       style="padding:7px 14px;border-radius:7px;font-size:11.5px;font-family:var(--font-body);cursor:pointer;transition:all .15s;
              border:1px solid ${isSelected?'var(--ac-50)':'var(--border)'};
              background:${isSelected?'var(--ac-14)':'var(--bg5)'};
@@ -2024,7 +2024,7 @@ function getExportTrades() {
 
 function exportReport(fmt) {
   const label = fmt === 'md' ? 'Markdown' : fmt.toUpperCase();
-  const body = `Download your trades as <strong>${label}</strong>?`;
+  const body = `Download your trades as <strong>${etEsc(label)}</strong>?`;
   const doExport = () => exportReportConfirmed(fmt);
 
   if (typeof _acctConfirm === 'function') {
@@ -2083,14 +2083,14 @@ function exportReportConfirmed(fmt) {
     const avgLoss = losses.length ? (Math.abs(losses.reduce((s,t)=>s+t.pnl,0)/losses.length)).toFixed(2) : '0.00';
     const prof = loadProfile();
     const rows = T.map(t => `<tr style="border-bottom:1px solid #222">
-      <td style="padding:8px 10px;color:#999">${t.date}</td>
-      <td style="padding:8px 10px;font-weight:600">${t.symbol}</td>
-      <td style="padding:8px 10px;color:${t.dir==='long'?'#2ecc8a':'#e8504a'};text-transform:uppercase;font-size:11px">${t.dir}</td>
+      <td style="padding:8px 10px;color:#999">${etEsc(t.date)}</td>
+      <td style="padding:8px 10px;font-weight:600">${etEsc(t.symbol)}</td>
+      <td style="padding:8px 10px;color:${t.dir==='long'?'#2ecc8a':'#e8504a'};text-transform:uppercase;font-size:11px">${etEsc(t.dir)}</td>
       <td style="padding:8px 10px;color:#aaa">${t.entry}</td>
       <td style="padding:8px 10px;color:#aaa">${t.exit}</td>
       <td style="padding:8px 10px;font-weight:700;color:${t.pnl>=0?'#2ecc8a':'#e8504a'}">${t.pnl>=0?'+':''}$${t.pnl.toFixed(2)}</td>
-      <td style="padding:8px 10px;color:#888">${t.setup||'—'}</td>
-      <td style="padding:8px 10px;color:#888">${t.account||'—'}</td>
+      <td style="padding:8px 10px;color:#888">${etEsc(t.setup||'—')}</td>
+      <td style="padding:8px 10px;color:#888">${etEsc(t.account||'—')}</td>
     </tr>`).join('');
     const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Equity Trace Report — ${now}</title>
     <style>body{background:#0a0b10;color:#dde1ef;font-family:system-ui,sans-serif;padding:40px;max-width:1100px;margin:0 auto}
@@ -2565,7 +2565,7 @@ function buildSnapshotCards() {
 
   const card = (label, val, color, sub, subColor) => `
     <div style="background:var(--bg4);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px">
-      <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase">${label}</div>
+      <div style="font-size:9px;letter-spacing:.12em;color:var(--text3);font-family:var(--font-mono);text-transform:uppercase">${etEsc(label)}</div>
       <div style="font-family:var(--font-display);font-weight:700;font-size:20px;color:${color};line-height:1.1">${val}</div>
       ${sub ? `<div style="font-size:10px;color:${subColor||'var(--text3)'};font-family:var(--font-mono);margin-top:1px">${sub}</div>` : ''}
     </div>`;
@@ -2704,7 +2704,7 @@ function buildMonthlyTable() {
       return `<span style="text-align:right;font-size:11.5px;font-weight:600;font-family:var(--font-mono);color:${d.pnl>=0?'var(--green)':'var(--red)'}">${d.pnl>=0?'+':''}$${d.pnl.toFixed(2)}</span>`;
     }).join('');
     return `<div style="display:grid;grid-template-columns:${headerCols};gap:4px;padding:8px 10px;border-radius:7px;background:var(--bg4);align-items:center;margin-bottom:3px">
-      <span style="font-size:12px;font-weight:600;color:var(--text2)">${label}</span>
+      <span style="font-size:12px;font-weight:600;color:var(--text2)">${etEsc(label)}</span>
       ${cells}
       <span style="font-size:12px;font-weight:700;text-align:right;color:${tPnl>=0?'var(--green)':'var(--red)'}">${tPnl>=0?'+':''}$${tPnl.toFixed(2)}</span>
       <span style="font-size:11px;color:var(--text3);text-align:center;font-family:var(--font-mono)">${wr}%</span>
@@ -2945,15 +2945,15 @@ function buildTopWorstTrades() {
           <!-- Info -->
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:7px;margin-bottom:3px">
-              <span style="font-size:13px;font-weight:700;color:var(--text)">${t.symbol}</span>
+              <span style="font-size:13px;font-weight:700;color:var(--text)">${etEsc(t.symbol)}</span>
               <span style="font-size:9px;font-family:var(--font-mono);font-weight:700;padding:1px 6px;border-radius:4px;
                 background:${t.dir==='long'?'var(--green2)':'var(--red2)'};
                 color:${t.dir==='long'?'var(--green)':'var(--red)'};
-                border:1px solid ${t.dir==='long'?'rgba(46,204,138,.25)':'rgba(232,80,74,.25)'}">${t.dir.toUpperCase()}</span>
+                border:1px solid ${t.dir==='long'?'rgba(46,204,138,.25)':'rgba(232,80,74,.25)'}">${etEsc(t.dir.toUpperCase())}</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-              <span style="font-size:10px;color:var(--text3);font-family:var(--font-mono)">${t.date}</span>
-              ${t.setup ? `<span style="font-size:10px;color:var(--text3);font-family:var(--font-mono)">· ${t.setup}</span>` : ''}
+              <span style="font-size:10px;color:var(--text3);font-family:var(--font-mono)">${etEsc(t.date)}</span>
+              ${t.setup ? `<span style="font-size:10px;color:var(--text3);font-family:var(--font-mono)">· ${etEsc(t.setup)}</span>` : ''}
               <span style="font-size:9.5px;padding:1px 7px;border-radius:4px;background:var(--purple2);color:var(--purple);font-family:var(--font-mono);border:1px solid var(--ac-20);display:inline-flex;align-items:center;gap:4px">
                 ${(()=>{ const u=getFirmLogo(t.account||''); return u ? `<img src="${u}" style="width:11px;height:11px;object-fit:contain;border-radius:2px;vertical-align:middle" onerror="this.remove()">` : ''; })()}
                 ${acctShort}

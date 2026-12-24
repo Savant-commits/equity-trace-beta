@@ -5443,7 +5443,7 @@ if ('serviceWorker' in navigator) {
       body.innerHTML = menu.items.map(item => `
         <button type="button" onclick="goToView('${item.view}'); closeMobileBottomNavMenu();">
           <span class="mobile-nav-icon">${item.icon}</span>
-          <span>${item.label}</span>
+          <span>${etEsc(item.label)}</span>
         </button>
       `).join('');
 

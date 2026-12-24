@@ -66,7 +66,7 @@ function initAccountCalendarModule() {
         const btn = document.createElement('div');
         const isActive = zone.tz === current;
         btn.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:11px;font-family:var(--font-body);color:${isActive?'#b891f5':'var(--text2)'};background:${isActive?'var(--ac-15)':'transparent'};transition:background .1s`;
-        btn.innerHTML = `<span>${zone.label}</span>${isActive?'<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#b891f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}`;
+        btn.innerHTML = `<span>${etEsc(zone.label)}</span>${isActive?'<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#b891f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}`;
         btn.onmouseenter = () => { if (!isActive) btn.style.background = 'var(--ac-08)'; };
         btn.onmouseleave = () => { if (!isActive) btn.style.background = 'transparent'; };
         btn.onclick = () => { selectCalTz(zone.tz); };
@@ -196,7 +196,7 @@ function initAccountCalendarModule() {
       { label: 'AVG DAILY P&L', val: fmt(avgDay), cls: avgDay >= 0 ? 'var(--green)' : 'var(--red)' },
       { label: 'BEST DAY', val: tradedDays.size > 0 ? fmt(bestDay) : '—', cls: 'var(--green)' },
     ].map(s => `<div class="cal-stat-card" style="border-radius:var(--radius);padding:12px 16px;">
-      <div style="font-family:var(--font-mono);font-size:9px;letter-spacing:.12em;color:var(--text3);text-transform:uppercase;margin-bottom:5px">${s.label}</div>
+      <div style="font-family:var(--font-mono);font-size:9px;letter-spacing:.12em;color:var(--text3);text-transform:uppercase;margin-bottom:5px">${etEsc(s.label)}</div>
       <div style="font-family:var(--font-display);font-weight:600;font-size:17px;color:${s.cls}">${s.val}</div>
     </div>`).join('');
 
@@ -467,7 +467,7 @@ function toggleTzSwitcher() {
       const btn = document.createElement('div');
       const isActive = z.tz === currentTz;
       btn.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:7px;cursor:pointer;font-size:11px;font-family:var(--font-body);color:${isActive?'#b891f5':'var(--text2)'};background:${isActive?'var(--ac-15)':'transparent'};transition:background .1s`;
-      btn.innerHTML = `<span>${z.label}</span>${isActive?'<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#b891f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}`;
+      btn.innerHTML = `<span>${etEsc(z.label)}</span>${isActive?'<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#b891f5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}`;
       btn.onmouseenter = () => { if(!isActive) btn.style.background='var(--ac-08)'; };
       btn.onmouseleave = () => { if(!isActive) btn.style.background='transparent'; };
       btn.onclick = () => { selectTz(z.tz, z.label); };

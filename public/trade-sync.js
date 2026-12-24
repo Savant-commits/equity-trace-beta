@@ -85,3 +85,10 @@
 
   root.ETTradeSync = { contentKey, prepare, reconcile, planPush, newUid: uid };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
+
+// HTML escaping for user-controlled values. etJs is for strings inside inline handlers.
+(function (root) {
+  const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  root.etEsc = v => String(v ?? '').replace(/[&<>"']/g, c => map[c]);
+  root.etJs = v => root.etEsc(String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n'));
+})(typeof globalThis !== 'undefined' ? globalThis : window);

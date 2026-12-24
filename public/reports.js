@@ -52,12 +52,12 @@ function openColumnEditor() {
     const cursor = locked ? 'default' : 'pointer';
     const labelColor = locked ? 'var(--text3)' : 'var(--text)';
     const lockedBadge = locked ? ' <span style="font-size:10px;color:var(--text4)">locked</span>' : '';
-    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:${bg};transition:background .12s" id="col-lbl-${col.key}">
-      <span style="font-family:var(--font-body);font-size:13px;color:${labelColor}">${col.label}${lockedBadge}</span>
-      <div onclick="if(!${locked})toggleCol('${col.key}')"
+    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:${bg};transition:background .12s" id="col-lbl-${etEsc(col.key)}">
+      <span style="font-family:var(--font-body);font-size:13px;color:${labelColor}">${etEsc(col.label)}${lockedBadge}</span>
+      <div onclick="if(!${locked})toggleCol('${etJs(col.key)}')"
         style="width:36px;height:20px;border-radius:99px;background:${toggleBg};border:1px solid ${checked?'transparent':'var(--border)'};position:relative;transition:background .2s;flex-shrink:0;cursor:${cursor}"
-        id="col-toggle-${col.key}">
-        <div style="position:absolute;top:2px;left:${knobLeft};width:14px;height:14px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)" id="col-knob-${col.key}"></div>
+        id="col-toggle-${etEsc(col.key)}">
+        <div style="position:absolute;top:2px;left:${knobLeft};width:14px;height:14px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)" id="col-knob-${etEsc(col.key)}"></div>
       </div>
     </div>`;
   }).join('');
@@ -632,13 +632,13 @@ function _rowsToHTML(rows, title) {
     }).join('') + '</tr>'
   ).join('');
   const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title></head>
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${etEsc(title)}</title></head>
 <body style="background:#0f0f1a;color:#e2e8f0;font-family:system-ui,sans-serif;margin:0;padding:32px">
   <div style="max-width:900px;margin:0 auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;padding-bottom:16px;border-bottom:1px solid rgba(139,92,246,.3)">
       <div>
-        <h1 style="margin:0 0 4px;font-size:22px;font-weight:700;color:#fff">${title}</h1>
-        <div style="font-size:12px;color:#6b7280;font-family:monospace">Generated ${date} · Equity Trace</div>
+        <h1 style="margin:0 0 4px;font-size:22px;font-weight:700;color:#fff">${etEsc(title)}</h1>
+        <div style="font-size:12px;color:#6b7280;font-family:monospace">Generated ${etEsc(date)} · Equity Trace</div>
       </div>
       <div style="font-size:28px">📊</div>
     </div>
@@ -680,7 +680,7 @@ function runExport() {
   }
 
   const formatLabel = _exportFormat ? _exportFormat.toUpperCase() : 'EXPORT';
-  const body = `Download the ${title} report as <strong>${formatLabel}</strong>?`;
+  const body = `Download the ${etEsc(title)} report as <strong>${formatLabel}</strong>?`;
   const executeExport = () => {
     let content, filename, mime, emailBody;
 

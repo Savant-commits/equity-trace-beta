@@ -685,7 +685,7 @@ function initEquityCurve(period) {
   const elMDD = $('ec-stat-mdd'); if(elMDD){ elMDD.textContent = mddDollar>0?'-'+fmt(mddDollar):'$0.00'; elMDD.style.color=mddDollar>0?'var(--red)':'var(--green)'; }
   const elMDDPct = $('ec-stat-mdd-pct'); if(elMDDPct){ const p=(mddDollar/baseline*100); elMDDPct.textContent=mddDollar>0?'-'+p.toFixed(2)+'% of account':'No drawdown'; }
   const legendEl = $('ec-legend');
-  if(legendEl) legendEl.innerHTML = `<div style="display:flex;align-items:center;gap:6px"><div style="width:20px;height:2px;background:#2ecc8a;border-radius:1px"></div><span style="font-size:10px;font-family:var(--font-mono);color:var(--text3)">${acctName||'All Accounts'}</span></div><div style="margin-left:auto;font-size:10px;font-family:var(--font-mono);color:var(--text3)">#1 → #${allSorted.length}  ·  ${allSorted[0].date} → ${allSorted[allSorted.length-1].date}</div>`;
+  if(legendEl) legendEl.innerHTML = `<div style="display:flex;align-items:center;gap:6px"><div style="width:20px;height:2px;background:#2ecc8a;border-radius:1px"></div><span style="font-size:10px;font-family:var(--font-mono);color:var(--text3)">${acctName||'All Accounts'}</span></div><div style="margin-left:auto;font-size:10px;font-family:var(--font-mono);color:var(--text3)">#1 → #${allSorted.length}  ·  ${etEsc(allSorted[0].date)} → ${etEsc(allSorted[allSorted.length-1].date)}</div>`;
 
   // Hover card for ec-chart (page 4)
   let ecHoveredLine = null;
@@ -716,7 +716,7 @@ function initEquityCurve(period) {
       const diffStr = (diff >= 0 ? '+' : '-') + '$' + Math.abs(diff).toFixed(2);
       const diffColor = diff >= 0 ? 'var(--green)' : 'var(--red)';
       ecRefCard.innerHTML = `
-        <div style="color:${found.color};font-weight:600;font-size:11px;margin-bottom:6px;letter-spacing:.04em">${found.label}</div>
+        <div style="color:${found.color};font-weight:600;font-size:11px;margin-bottom:6px;letter-spacing:.04em">${etEsc(found.label)}</div>
         <div style="display:flex;justify-content:space-between;gap:16px;margin-bottom:3px">
           <span style="color:var(--text3)">Target</span>
           <span style="color:var(--text);font-weight:600">$${found.value.toFixed(2)}</span>
@@ -1703,7 +1703,7 @@ function renderTimePerformanceHeatmap() {
     const icon = isFiltered
       ? '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10.6 6.2A10.6 10.6 0 0 1 12 6c5 0 9 4.4 10 6-0.5 0.7-1.8 2.5-3.9 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.1 14.2a3 3 0 0 1-4.2-4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6.1 9.5C4.8 10.6 3.8 11.7 3 12c1 1.6 5 6 9 6 1.4 0 2.8-.4 4.1-1.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12c1.5-2.2 5-7 10-7s8.5 4.8 10 7c-1.5 2.2-5 7-10 7s-8.5-4.8-10-7Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/></svg>';
-    return `<div class="hour-label label-cell ${isFiltered ? 'filtered' : ''}${sessionDividerHours.has(hour) ? ' session-divider' : ''}"><span class="label-text">${label}</span><button class="label-eye-btn" type="button" title="${hoverLabel}" onclick="toggleTimeHeatmapHourFilter(${hour})">${icon}</button></div>`;
+    return `<div class="hour-label label-cell ${isFiltered ? 'filtered' : ''}${sessionDividerHours.has(hour) ? ' session-divider' : ''}"><span class="label-text">${etEsc(label)}</span><button class="label-eye-btn" type="button" title="${hoverLabel}" onclick="toggleTimeHeatmapHourFilter(${hour})">${icon}</button></div>`;
   }).join('');
 
   const rows = visibleDays.map(day => {
@@ -1745,7 +1745,7 @@ function renderTimePerformanceHeatmap() {
       const cellIds = clickable ? cell.ids.join(',') : '';
       const glow = cell.count ? bg : 'transparent';
       const cellBg = cell.count ? bg : 'var(--bg3)';
-      return `<div class="trade-cell${sessionDividerHours.has(hour) ? ' session-divider' : ''}" title="${title}"${clickable ? ` data-ids="${cellIds}" onclick="navigateToLog({type:'ids',value:this.dataset.ids?this.dataset.ids.split(','):[]})"` : ''} style="--trade-glow:${glow};color:${color};background:${cellBg};">${cell.count ? text : '-'}</div>`;
+      return `<div class="trade-cell${sessionDividerHours.has(hour) ? ' session-divider' : ''}" title="${etEsc(title)}"${clickable ? ` data-ids="${cellIds}" onclick="navigateToLog({type:'ids',value:this.dataset.ids?this.dataset.ids.split(','):[]})"` : ''} style="--trade-glow:${glow};color:${color};background:${cellBg};">${cell.count ? text : '-'}</div>`;
     }).join('');
     const dayHoverLabel = 'Filter out this day';
     const dayIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12c1.5-2.2 5-7 10-7s8.5 4.8 10 7c-1.5 2.2-5 7-10 7s-8.5-4.8-10-7Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/></svg>';
@@ -1802,7 +1802,7 @@ function toggleRmSymFilter() {
     el.onmouseenter = () => el.style.background = 'var(--bg3)';
     el.onmouseleave = () => el.style.background = 'transparent';
     const active = rmSymFilter.has(sym);
-    el.innerHTML = `<span style="width:12px;height:12px;border-radius:3px;border:1px solid var(--border2);background:${active?'var(--purple)':'transparent'};display:inline-block;flex-shrink:0" id="rm-sym-check-${sym.replace('/','_')}"></span>${sym}`;
+    el.innerHTML = `<span style="width:12px;height:12px;border-radius:3px;border:1px solid var(--border2);background:${active?'var(--purple)':'transparent'};display:inline-block;flex-shrink:0" id="rm-sym-check-${etEsc(sym)}"></span>${etEsc(sym)}`;
     el.onclick = () => {
       if (rmSymFilter.has(sym)) rmSymFilter.delete(sym); else rmSymFilter.add(sym);
       const chk = $('rm-sym-check-'+sym.replace('/','_'));
@@ -2252,8 +2252,8 @@ function initSymbolBreakdown() {
     const dot = net >= 0
       ? `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:6px;flex-shrink:0"></span>`
       : `<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--red);margin-right:6px;flex-shrink:0"></span>`;
-    return `<tr style="border-bottom:1px solid var(--border);transition:background .12s;cursor:pointer" onclick="filterTradesBySymbol('${sym}')" title="View ${sym} trades in Trade Log" onmouseenter="this.style.background='var(--bg4)'" onmouseleave="this.style.background=''">
-      <td style="padding:7px 10px 7px 0;color:var(--text);font-weight:600;display:flex;align-items:center">${dot}${sym}</td>
+    return `<tr style="border-bottom:1px solid var(--border);transition:background .12s;cursor:pointer" onclick="filterTradesBySymbol('${etJs(sym)}')" title="View ${etEsc(sym)} trades in Trade Log" onmouseenter="this.style.background='var(--bg4)'" onmouseleave="this.style.background=''">
+      <td style="padding:7px 10px 7px 0;color:var(--text);font-weight:600;display:flex;align-items:center">${dot}${etEsc(sym)}</td>
       <td style="padding:7px 10px;text-align:right;color:var(--text2)">${d.trades}</td>
       <td style="padding:7px 10px;text-align:right;color:${wrColor};font-weight:600">${wr}%</td>
       <td style="padding:7px 10px;text-align:right;color:${netColor};font-weight:600">${fmtD(net)}</td>

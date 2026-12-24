@@ -63,3 +63,8 @@ test('an offline edit wins over the cloud copy and is sent as an update', () => 
   assert.equal(S.planPush(next, previous).updates.length, 1);
   assert.equal(S.planPush(previous, previous).updates.length, 0);
 });
+
+test('user text is escaped for HTML and for inline handlers', () => {
+  assert.equal(context.etEsc('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
+  assert.ok(!context.etJs("a'); alert(1);//").includes("a&#39;)"));
+});
