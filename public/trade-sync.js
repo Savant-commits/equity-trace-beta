@@ -13,18 +13,41 @@
   const nextId = used => { let n = 0; used.forEach(v => { if (Number.isFinite(v) && v > n) n = v; }); return Math.floor(n) + 1; };
 
   // Called before a user-initiated save: flags new and edited trades, lists removed ones.
-  function prepare(previous, next, deletes) {
+  // tab = what this browser tab has loaded and removed. Storage is shared between tabs,
+  // so a trade missing here is only a delete if this tab had seen it.
+  function prepare(previous, next, deletes, tab) {
     const byId = new Map(previous.map(t => [t.id, t]));
     const byUid = new Map(previous.filter(t => t._uuid).map(t => [t._uuid, t]));
     const pending = new Set(deletes);
     next.forEach(t => {
-      const old = t._uuid ? byUid.get(t._uuid) : byId.get(t.id);
+      let old = t._uuid ? byUid.get(t._uuid) : byId.get(t.id);
+      if (!t._uuid && old?._uuid) {
+        // Same number as a synced trade: identical content keeps its identity, anything else is new.
+        if (contentKey(old) === contentKey(t)) Object.assign(t, { _uuid: old._uuid, _neverSynced: old._neverSynced, _dirty: old._dirty });
+        else old = undefined;
+      }
+      const restored = !!tab && tab.removed.delete(t._uuid);
       if (!t._uuid && !old) { t._uuid = uid(); t._neverSynced = true; }
-      else if (t._uuid && pending.delete(t._uuid)) t._neverSynced = true;      // undo of a delete
+      else if (t._uuid && (pending.delete(t._uuid) || restored)) t._neverSynced = true;   // undo of a delete
       else if (t._uuid && old && !t._neverSynced && contentKey(old) !== contentKey(t)) t._dirty = true;
     });
     const kept = new Set(next.map(t => t._uuid));
-    const removed = [...byUid.keys()].filter(u => !kept.has(u) && !byUid.get(u)._neverSynced);
+    const removed = [];
+    const ids = new Set(next.map(t => t.id));
+    byUid.forEach((old, u) => {
+      if (kept.has(u)) return;
+      if (!tab || tab.known.has(u)) {
+        tab?.removed.add(u);
+        if (!old._neverSynced) removed.push(u);
+      } else if (!pending.has(u)) {                                            // added by another tab
+        const copy = { ...old };
+        if (ids.has(copy.id)) copy.id = nextId(ids);
+        ids.add(copy.id);
+        next.push(copy);
+        kept.add(u);
+      }
+    });
+    if (tab) tab.known = new Set([...kept].filter(Boolean));
     return { removed, deletes: [...pending] };
   }
 

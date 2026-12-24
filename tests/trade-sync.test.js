@@ -68,3 +68,35 @@ test('user text is escaped for HTML and for inline handlers', () => {
   assert.equal(context.etEsc('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
   assert.ok(!context.etJs("a'); alert(1);//").includes("a&#39;)"));
 });
+
+const row = (id, _uuid, symbol = 'NQ') => ({ id, _uuid, date: '2026-12-01', symbol, entry: 1, exit: 2, size: 1 });
+const tabWith = (...uids) => ({ known: new Set(uids), removed: new Set() });
+
+test('undo after the cloud delete finished uploads the trade again', () => {
+  const tab = tabWith('u1'), trade = row(1, 'u1');
+  assert.deepEqual(plain(S.prepare([trade], [], [], tab).removed), ['u1']);
+  const restored = [trade];
+  S.prepare([], restored, [], tab);
+  assert.equal(S.planPush(restored, []).inserts.length, 1);
+});
+
+test('a stale tab does not delete trades added in another tab', () => {
+  const tab = tabWith('u1'), mine = row(1, 'u1'), next = [mine];
+  const change = S.prepare([mine, row(2, 'u2')], next, [], tab);
+  assert.deepEqual(plain(change.removed), []);
+  assert.deepEqual(plain(next.map(t => t._uuid)), ['u1', 'u2']);
+});
+
+test('a restored file that reuses a trade number is still uploaded', () => {
+  const tab = tabWith('u1');
+  const next = [{ ...row(1, undefined, 'ES') }];
+  assert.deepEqual(plain(S.prepare([row(1, 'u1')], next, [], tab).removed), ['u1']);
+  assert.equal(S.planPush(next, []).inserts.length, 1);
+});
+
+test('a restored file with identical content keeps the cloud identity', () => {
+  const next = [row(1, undefined)];
+  const change = S.prepare([row(1, 'u1')], next, [], tabWith('u1'));
+  assert.equal(next[0]._uuid, 'u1');
+  assert.deepEqual(plain(change.removed), []);
+});

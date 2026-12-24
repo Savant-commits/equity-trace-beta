@@ -134,6 +134,13 @@ function migrateTradeModels(trades) {
   });
 }
 
+// Trades this tab has loaded or removed (see ETTradeSync.prepare)
+var tabSync = { known: new Set(), removed: new Set() };
+function trackTrades(list) {
+  tabSync.known = new Set(list.map(t => t._uuid).filter(Boolean));
+  return list;
+}
+
 // Load trades from localStorage or use default demo data
 function loadTrades() {
   const migrationKey = 'tradingJournal_v3_cleaned';
@@ -152,14 +159,14 @@ function loadTrades() {
         localStorage.setItem('tradingJournalTrades', JSON.stringify(trades));
         localStorage.setItem('tradeDataVersion', String(TRADE_DATA_VERSION));
       }
-      return trades;
+      return trackTrades(trades);
     } catch (e) {
       console.error('Error loading trades from localStorage:', e);
-      return getDefaultTrades();
+      return trackTrades(getDefaultTrades());
     }
   }
   localStorage.setItem('tradeDataVersion', String(TRADE_DATA_VERSION));
-  return getDefaultTrades();
+  return trackTrades(getDefaultTrades());
 }
 
 function readList(key) {
@@ -171,12 +178,14 @@ function saveTradesToStorage(sync = true) {
   // Recalculate combined counts before saving
   TRADES = calculateCombinedCounts(TRADES);
   if (sync) {
-    const change = window.ETTradeSync.prepare(readList('tradingJournalTrades'), TRADES, readList('et-pending-deletes'));
+    const change = window.ETTradeSync.prepare(readList('tradingJournalTrades'), TRADES, readList('et-pending-deletes'), tabSync);
     const bulk = change.removed.length > 5;
     if (!bulk || window.confirm(`Also delete ${change.removed.length} trades from your cloud account?`)) {
       change.deletes.push(...change.removed);
     }
     try { localStorage.setItem('et-pending-deletes', JSON.stringify(change.deletes)); } catch(e) {}
+  } else {
+    trackTrades(TRADES);
   }
   try {
     localStorage.setItem('tradingJournalTrades', JSON.stringify(TRADES));
@@ -200,7 +209,7 @@ function pushTrades(storageOwner) {
         const t = TRADES.find(x => x._uuid === item.uid);
         if (!t) return;
         const unchanged = window.ETTradeSync.contentKey(t) === sent.get(item.uid);
-        if (item.newUid) t._uuid = item.newUid;
+        if (item.newUid) { t._uuid = item.newUid; tabSync.known.add(item.newUid); }
         if (item.id !== undefined && item.id !== item.oldId) {
           t.id = item.id;
           window.ETUserStorage.remapTradeImages(item.oldId, item.id, true);
