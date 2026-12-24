@@ -162,10 +162,22 @@ function loadTrades() {
   return getDefaultTrades();
 }
 
+function readList(key) {
+  try { return JSON.parse(localStorage.getItem(key) || '[]') || []; } catch(e) { return []; }
+}
+
 function saveTradesToStorage(sync = true) {
   const storageOwner = window.ETUserStorage?.getScope();
   // Recalculate combined counts before saving
   TRADES = calculateCombinedCounts(TRADES);
+  if (sync) {
+    const change = window.ETTradeSync.prepare(readList('tradingJournalTrades'), TRADES, readList('et-pending-deletes'));
+    const bulk = change.removed.length > 5;
+    if (!bulk || window.confirm(`Also delete ${change.removed.length} trades from your cloud account?`)) {
+      change.deletes.push(...change.removed);
+    }
+    try { localStorage.setItem('et-pending-deletes', JSON.stringify(change.deletes)); } catch(e) {}
+  }
   try {
     localStorage.setItem('tradingJournalTrades', JSON.stringify(TRADES));
     hideStorageWarning();
@@ -173,12 +185,43 @@ function saveTradesToStorage(sync = true) {
     showStorageWarning();
   }
   // Sync to Supabase if signed in
-  if (sync && window.SB) {
-    const tradesToSave = TRADES;
-    window.SB.getUser().then(user => {
-      if (user && storageOwner === user.id && window.ETUserStorage?.getScope() === storageOwner) window.SB.saveAllTrades(tradesToSave).catch(e => console.warn('SB sync trades:', e));
+  if (sync) pushTrades(storageOwner);
+}
+
+function pushTrades(storageOwner) {
+  if (!window.SB) return;
+  window.SB.getUser().then(user => {
+    const sameUser = () => window.ETUserStorage?.getScope() === storageOwner;
+    if (!user || storageOwner !== user.id || !sameUser()) return;
+    const sent = new Map(TRADES.map(t => [t._uuid, window.ETTradeSync.contentKey(t)]));
+    return window.SB.saveAllTrades(TRADES.map(t => ({ ...t })), readList('et-pending-deletes')).then(result => {
+      if (!sameUser() || !result) return;
+      result.done.forEach(item => {
+        const t = TRADES.find(x => x._uuid === item.uid);
+        if (!t) return;
+        const unchanged = window.ETTradeSync.contentKey(t) === sent.get(item.uid);
+        if (item.newUid) t._uuid = item.newUid;
+        if (item.id !== undefined && item.id !== item.oldId) {
+          t.id = item.id;
+          window.ETUserStorage.remapTradeImages(item.oldId, item.id, true);
+        }
+        delete t._neverSynced;
+        delete t._needsReview;
+        delete t._syncStatus;
+        if (unchanged) delete t._dirty; else t._dirty = true;
+        if (item.oldId !== undefined && typeof loadTradeImages === 'function') {
+          const imgs = loadTradeImages(t.id);
+          if (imgs.length) window.SB.saveTradeImages(t._uuid, imgs).catch(e => console.warn('SB sync images:', e));
+        }
+      });
+      const left = readList('et-pending-deletes').filter(u => !result.deleted.includes(u));
+      localStorage.setItem('et-pending-deletes', JSON.stringify(left));
+      localStorage.setItem('tradingJournalTrades', JSON.stringify(TRADES));
     });
-  }
+  }).catch(e => {
+    console.warn('SB sync trades:', e);
+    if (typeof showToast === 'function') showToast('Cloud sync failed. Your changes are saved on this device only.', 'error', '', 4000);
+  });
 }
 
 function showStorageWarning() {

@@ -31,7 +31,7 @@ function saveTradeImages(tradeId, imgs) {
       window.SB.getUser().then(user => {
         if (!user) return;
         const trade = window.TRADES.find(t => t.id === tradeId || t.legacy_id === tradeId);
-        if (trade && trade._uuid) {
+        if (trade && trade._uuid && !trade._neverSynced) {
           window.SB.saveTradeImages(trade._uuid, imgs).catch(e => console.warn('SB sync images:', e));
         }
       });

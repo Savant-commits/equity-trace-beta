@@ -300,21 +300,43 @@ async function sbDeleteTrade(trade) {
   if (error) throw error;
 }
 
-async function sbSaveAllTrades(trades) {
-  // Bulk upsert — used during initial migration from localStorage
-  const user = await sbGetWriteUser();
+// Saves run one at a time so overlapping calls cannot overwrite each other.
+let writeQueue = Promise.resolve();
+function queued(fn) {
+  const run = writeQueue.then(fn, fn);
+  writeQueue = run.catch(() => {});
+  return run;
+}
 
-  const payloads = trades.map(t => tradeToDb(t, user.id));
+// Writes new and edited trades and applies pending deletes.
+// Returns what succeeded so the caller can clear its flags.
+function sbSaveAllTrades(trades, deletes = []) {
+  return queued(async () => {
+    const user = await sbGetWriteUser();
+    const table = () => requireClient().from('trades');
 
-  // Supabase upsert in chunks of 200
-  const CHUNK = 200;
-  for (let i = 0; i < payloads.length; i += CHUNK) {
-    const chunk = payloads.slice(i, i + CHUNK);
-    const { error } = await requireClient()
-      .from('trades')
-      .upsert(chunk, { onConflict: 'user_id,legacy_id', ignoreDuplicates: false });
-    if (error) throw error;
-  }
+    if (deletes.length) {
+      const { error } = await table().delete().eq('user_id', user.id).in('id', deletes);
+      if (error) throw error;
+    }
+
+    const cloud = await sbLoadTrades();
+    const { inserts, updates, done } = window.ETTradeSync.planPush(trades, cloud);
+
+    for (let i = 0; i < inserts.length; i += 200) {
+      const chunk = inserts.slice(i, i + 200);
+      const { error } = await table().upsert(
+        chunk.map(t => ({ ...tradeToDb(t, user.id), id: t._uuid })), { onConflict: 'id' });
+      if (error) throw error;
+      chunk.forEach(t => done.push({ uid: t._uuid, oldId: t._oldId, id: t.id }));
+    }
+    for (const t of updates) {
+      const { error } = await table().update(tradeToDb(t, user.id)).eq('id', t._uuid).eq('user_id', user.id);
+      if (error) throw error;
+      done.push({ uid: t._uuid });
+    }
+    return { done, deleted: deletes };
+  });
 }
 
 
@@ -456,25 +478,34 @@ async function sbLoadPlaybooks() {
   return data.map(dbToPlaybook);
 }
 
+// New rows are written before old ones are removed, so a failure cannot lose data.
+function replaceRows(table, filters, payloads) {
+  return queued(async () => {
+    const scope = q => Object.entries(filters).reduce((acc, [k, v]) => acc.eq(k, v), q);
+    const { data: old, error: readError } = await scope(requireClient().from(table).select('id'));
+    if (readError) throw readError;
+    if (payloads.length) {
+      const { error } = await requireClient().from(table).insert(payloads);
+      if (error) throw error;
+    }
+    const ids = (old || []).map(row => row.id);
+    if (ids.length) {
+      const { error } = await scope(requireClient().from(table).delete()).in('id', ids);
+      if (error) throw error;
+    }
+  });
+}
+
 async function sbSavePlaybooks(playbooks) {
   const user = await sbGetWriteUser();
-
-  // Delete all existing, re-insert (simplest for small arrays)
-  await requireClient().from('playbooks').delete().eq('user_id', user.id);
-
-  if (playbooks.length === 0) return;
-
-  const payloads = playbooks.map((p, i) => ({
+  return replaceRows('playbooks', { user_id: user.id }, playbooks.map((p, i) => ({
     user_id:     user.id,
     name:        p.name,
     emoji:       p.emoji ?? '📈',
     avg_r:       p.avgR ?? '',
     description: p.desc ?? '',
     sort_order:  i,
-  }));
-
-  const { error } = await requireClient().from('playbooks').insert(payloads);
-  if (error) throw error;
+  })));
 }
 
 
@@ -503,26 +534,13 @@ async function sbLoadTradeImages(tradeUuid) {
 
 async function sbSaveTradeImages(tradeUuid, images) {
   const user = await sbGetWriteUser();
-
-  // Delete existing images for this trade, then re-insert
-  await requireClient()
-    .from('trade_images')
-    .delete()
-    .eq('trade_id', tradeUuid)
-    .eq('user_id', user.id);
-
-  if (!images || images.length === 0) return;
-
-  const payloads = images.map((img, i) => ({
+  return replaceRows('trade_images', { user_id: user.id, trade_id: tradeUuid }, (images || []).map((img, i) => ({
     user_id:    user.id,
     trade_id:   tradeUuid,
     label:      img.label ?? '',
     data:       img.data,
     sort_order: i,
-  }));
-
-  const { error } = await requireClient().from('trade_images').insert(payloads);
-  if (error) throw error;
+  })));
 }
 
 
@@ -610,7 +628,8 @@ async function migrateLocalStorageToSupabase() {
     if (rawTrades) {
       const trades = JSON.parse(rawTrades);
       if (trades.length > 0) {
-        await sbSaveAllTrades(trades);
+        // The user agreed to upload these, so flag them. planPush skips identical cloud rows.
+        await sbSaveAllTrades(trades.map(t => ({ ...t, _uuid: t._uuid || crypto.randomUUID(), _neverSynced: true })));
         console.log(`  ✓ Migrated ${trades.length} trades`);
       }
     }

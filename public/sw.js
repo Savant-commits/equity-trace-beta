@@ -1,7 +1,7 @@
 // ═══ EQUITY TRACE SERVICE WORKER ═══
 // Version 1.0.0
 
-const CACHE_NAME = 'equity-trace-v3';
+const CACHE_NAME = 'equity-trace-v4';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -17,6 +17,7 @@ const urlsToCache = [
   '/settings.js',
   '/supabase.js',
   '/user-storage.js',
+  '/trade-sync.js',
   '/templates.js',
   '/logo.png'
 ];

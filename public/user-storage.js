@@ -5,7 +5,7 @@
   const USER_KEYS = new Set([
     'tradingJournalTrades', 'tradeDataVersion', 'tradingJournal_v3_cleaned', 'etVersion_4a',
     'equityTraceAccounts', 'accounts_v3_cleaned', 'eq_playbooks', 'playbooks_v4_full_clean',
-    'eq_sample_pb_dismissed', 'et_sb_migrated', 'et-filter-state',
+    'eq_sample_pb_dismissed', 'et_sb_migrated', 'et-filter-state', 'et-pending-deletes',
     'et-settings', 'hiddenAccountIds', 'et-acct-labels', 'et-trade-images', 'et_trade_images',
     'et-user-profile', 'profile_v3_cleaned', 'et-profile-photo', 'etImportSourceTimezone',
     'etBrokerAutoImportConnections', 'et_hidden_cols_v1', 'etThemeHintSeen'

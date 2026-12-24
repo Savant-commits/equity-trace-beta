@@ -50,6 +50,7 @@
 
 <!-- Supabase SDK + Backend -->
 <script src="/user-storage.js"></script>
+<script src="/trade-sync.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script type="module" defer src="supabase.js"></script>
 
@@ -4009,7 +4010,6 @@ window.addEventListener('DOMContentLoaded', function() {
 <script src="/posthog-init.js"></script>
 <script src="/analytics.js"></script>
 <!-- Testable cloud reload reconciliation -->
-<script type="module" src="/cloud-reload.js"></script>
 <!-- Main App Scripts -->
 <script defer src="app.js"></script>
 <script defer src="calendar.js"></script>
@@ -5155,85 +5155,17 @@ async function reloadAppDataFromSupabase() {
       window.SB.loadPlaybooks()
     ]);
     if (window.ETUserStorage?.getScope() !== user.id) return;
-    const usedTradeIds = new Set(trades.map(trade => String(trade?.id)).filter(id => id && id !== 'undefined'));
-    const identities = new Map();
-    const stableTradeUuid = trade => trade?._uuid || trade?.stable_uuid || trade?.trade_uuid || trade?.uuid || null;
-    const tradeContentKey = trade => {
-      if (!trade || typeof trade !== 'object') return JSON.stringify(trade);
-      const normalized = {};
-      Object.keys(trade).sort().forEach(key => {
-        if (['_uuid', 'stable_uuid', 'trade_uuid', 'uuid', 'id', '_syncStatus', '_client_uuid', '_collision_resolved', '_original_id'].includes(key)) return;
-        normalized[key] = trade[key];
-      });
-      return JSON.stringify(normalized);
-    };
-    const tradeIdentity = trade => {
-      const uuid = stableTradeUuid(trade);
-      return uuid ? `uuid:${String(uuid)}` : `content:${tradeContentKey(trade)}`;
-    };
-
-    const cloudTrades = trades.map(trade => ({ ...trade }));
-    cloudTrades.forEach(trade => identities.set(tradeIdentity(trade), trade));
-
-    const getUnusedTradeId = () => {
-      let max = 0;
-      usedTradeIds.forEach(value => { const numeric = Number(value); if (Number.isFinite(numeric) && numeric > max) max = numeric; });
-      let candidate = max + 1;
-      while (usedTradeIds.has(String(candidate))) candidate++;
-      return candidate;
-    };
-
-    const remapLocalImages = (oldId, newId) => {
-      if (window.ETUserStorage?.remapTradeImages) {
-        window.ETUserStorage.remapTradeImages(oldId, newId, true);
-        return;
+    const pendingDeletes = JSON.parse(localStorage.getItem('et-pending-deletes') || '[]');
+    const { visible: visibleTrades, renumbered } = window.ETTradeSync.reconcile(trades, localTrades, pendingDeletes);
+    renumbered.forEach(([oldId, newId]) => window.ETUserStorage.remapTradeImages(oldId, newId, true));
+    const review = visibleTrades.filter(t => t._needsReview);
+    if (review.length && !window.etReviewAsked) {
+      window.etReviewAsked = true;
+      if (window.confirm(`${review.length} trade(s) on this device are not in your cloud account. Upload them?\nChoose Cancel to keep them on this device only.`)) {
+        review.forEach(t => { t._uuid = t._uuid || window.ETTradeSync.newUid(); t._neverSynced = true; delete t._needsReview; });
       }
-      try {
-        const key = 'et-trade-images';
-        const all = JSON.parse(localStorage.getItem(key) || '{}');
-        if (all[String(oldId)] && !all[String(newId)]) all[String(newId)] = all[String(oldId)];
-        delete all[String(oldId)];
-        localStorage.setItem(key, JSON.stringify(all));
-      } catch (_) {}
-    };
-
-    let collisionSequence = 0;
-    const visibleTrades = [...cloudTrades];
-    localTrades.forEach(localTrade => {
-      if (!localTrade || typeof localTrade !== 'object') return;
-      const identity = tradeIdentity(localTrade);
-      if (identities.has(identity)) {
-        const matching = identities.get(identity);
-        if (stableTradeUuid(localTrade) && stableTradeUuid(matching)) {
-          return;
-        }
-        if (tradeContentKey(localTrade) === tradeContentKey(matching)) return;
-      }
-
-      const copied = { ...localTrade };
-      if (copied.id != null) {
-        const oldId = copied.id;
-        if (usedTradeIds.has(String(oldId))) {
-          if (copied._collision_resolved && copied._local_uuid) {
-            usedTradeIds.add(String(copied.id));
-          } else {
-            const newId = getUnusedTradeId();
-            copied.id = newId;
-            copied._original_id = oldId;
-            copied._collision_resolved = true;
-            copied._local_uuid = `local-trade-${Date.now()}-${++collisionSequence}`;
-            usedTradeIds.add(String(newId));
-            remapLocalImages(oldId, newId);
-          }
-        } else {
-          usedTradeIds.add(String(copied.id));
-        }
-      }
-      copied._syncStatus = 'unsynced';
-      visibleTrades.push(copied);
-      identities.set(tradeIdentity(copied), copied);
-    });
-
+    }
+    visibleTrades.forEach(t => { if (t._neverSynced || t._needsReview) t._syncStatus = 'unsynced'; });
     {
       const existingAvatars = {};
       try {
@@ -5256,6 +5188,8 @@ async function reloadAppDataFromSupabase() {
     window.TRADES = visibleTrades;
     window.filteredTrades = [...visibleTrades];
     if (typeof saveTradesToStorage === 'function') saveTradesToStorage(false);
+    // Retry anything that did not reach the cloud last time
+    if (pendingDeletes.length || visibleTrades.some(t => t._neverSynced || t._dirty)) pushTrades(user.id);
     if (typeof setPbList === 'function') setPbList(playbooks, false);
 
     // Load public profile settings (disabled)

@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { webcrypto } from 'node:crypto';
 
 const root = new URL('../', import.meta.url);
 const helperSource = await readFile(new URL('public/user-storage.js', root), 'utf8');
 const journalSource = await readFile(new URL('journal.html', root), 'utf8');
 const supabaseSource = await readFile(new URL('supabase.js', root), 'utf8');
-const reloadModule = await import(new URL('public/cloud-reload.js', root));
+
+const syncContext = { crypto: webcrypto };
+vm.runInNewContext(await readFile(new URL('../public/trade-sync.js', import.meta.url), 'utf8'), syncContext);
+const ETTradeSync = syncContext.ETTradeSync;
 
 class MockStorage {
   constructor(entries = []) { this.data = new Map(entries); }
@@ -21,11 +25,15 @@ class MockStorage {
 function makeStorageContext(entries = [], options = {}) {
   const StorageClass = options.StorageClass || class LocalStorage extends MockStorage {};
   const localStorage = new StorageClass(entries);
-  const window = { localStorage };
+  const window = { localStorage, ETTradeSync };
+  localStorage.length;
   const context = vm.createContext({
     Storage: StorageClass,
     window,
     encodeURIComponent,
+    crypto: webcrypto,
+    localStorage,
+    pushTrades: () => {},
     Date: options.DateImpl || Date,
     console,
   });
@@ -150,6 +158,7 @@ test('cache backups stay bounded and backup quota failures do not block cloud lo
   quota.window.TRADES = [localTrade];
   quota.window.filteredTrades = [localTrade];
   quota.window.ACCOUNTS = [];
+  quota.window.confirm = () => false;
   quota.context.localStorage = quota.localStorage;
   quota.context.Promise = Promise;
   quota.context.console = { error() {}, warn() {} };
@@ -176,7 +185,7 @@ test('failed cloud load retains the active user cache instead of replacing it wi
   const toastMessages = [];
   const state = { trades: [{ id: 'cached' }], accounts: [{ id: 'cached-account' }] };
   const context = vm.createContext({
-    window: {
+    window: { ETTradeSync,
       SB: {
         getUser: async () => ({ id: 'user-a' }),
         loadTrades: async () => { throw new Error('network down'); },
@@ -197,6 +206,8 @@ test('failed cloud load retains the active user cache instead of replacing it wi
     saveAccounts() { throw new Error('must not save on failure'); },
     setPbList() { throw new Error('must not save on failure'); },
   });
+  context.localStorage = context.localStorage || new MockStorage();
+  context.pushTrades = () => {};
   vm.runInContext(source, context);
   await vm.runInContext('reloadAppDataFromSupabase()', context);
   assert.deepEqual(Array.from(context.window.TRADES), state.trades);
@@ -209,7 +220,7 @@ test('successful empty cloud result replaces cached collections with empty colle
   const end = journalSource.indexOf('/*', start);
   const source = journalSource.slice(start, end);
   const context = vm.createContext({
-    window: {
+    window: { ETTradeSync,
       SB: {
         getUser: async () => ({ id: 'user-a' }),
         loadTrades: async () => [],
@@ -227,41 +238,12 @@ test('successful empty cloud result replaces cached collections with empty colle
     renderTrades() {}, populateDashboard() {}, renderAccountsPage() {}, refreshAdvAnalytics() {},
     saveTradesToStorage() {}, saveAccounts() {}, setPbList() {},
   });
+  context.localStorage = context.localStorage || new MockStorage();
+  context.pushTrades = () => {};
   vm.runInContext(source, context);
   await vm.runInContext('reloadAppDataFromSupabase()', context);
   assert.deepEqual(Array.from(context.window.TRADES), []);
   assert.deepEqual(Array.from(context.window.ACCOUNTS), []);
-});
-
-test('cloud refresh keeps local trades missing from the cloud and marks them unsynced', async () => {
-  const start = journalSource.indexOf('async function reloadAppDataFromSupabase() {');
-  const end = journalSource.indexOf('/*', start);
-  const source = journalSource.slice(start, end);
-  const localTrade = { id: 'local-only', symbol: 'NQ' };
-  const cloudTrade = { id: 'remote', _uuid: 'uuid-remote', symbol: 'ES' };
-  const context = vm.createContext({
-    window: {
-      SB: {
-        getUser: async () => ({ id: 'user-a' }),
-        loadTrades: async () => [cloudTrade],
-        loadAccounts: async () => [],
-        loadPlaybooks: async () => [],
-      },
-      ETUserStorage: { getScope: () => 'user-a', preserveCurrentCache() {} },
-      TRADES: [localTrade],
-      filteredTrades: [localTrade],
-      ACCOUNTS: [],
-    },
-    localStorage: new MockStorage(),
-    Promise,
-    console,
-    renderTrades() {}, populateDashboard() {}, renderAccountsPage() {}, refreshAdvAnalytics() {},
-    saveTradesToStorage() {}, saveAccounts() {}, setPbList() {},
-  });
-  vm.runInContext(source, context);
-  await vm.runInContext('reloadAppDataFromSupabase()', context);
-  assert.deepEqual(Array.from(context.window.TRADES, trade => trade.id), ['remote', 'local-only']);
-  assert.equal(context.window.TRADES.find(trade => trade.id === 'local-only')._syncStatus, 'unsynced');
 });
 
 test('failed sign-out reports the error and clears in-memory user state', async () => {
@@ -274,7 +256,7 @@ test('failed sign-out reports the error and clears in-memory user state', async 
   let errorShown = '';
   const toastMessages = [];
   const context = vm.createContext({
-    window: { SB: { signOut: async () => { throw new Error('offline'); } } },
+    window: { ETTradeSync, SB: { signOut: async () => { throw new Error('offline'); } } },
     document: { getElementById: () => ({ style: {} }) },
     setAuthOverlayVisible() {},
     authShowError(message) { errorShown = message; },
@@ -325,108 +307,5 @@ test('migration merges only stable UUID or identical content', () => {
   assert.equal(merged.filter(trade => trade._uuid === 'uuid-a').length, 1);
   assert.equal(merged.filter(trade => trade.symbol === 'NQ').length, 1);
   assert.equal(new Set(merged.map(trade => trade.id)).size, merged.length);
-});
-
-test('cloud reload keeps colliding local trade distinct and stable across reruns', async () => {
-  const start = journalSource.indexOf('async function reloadAppDataFromSupabase() {');
-  const end = journalSource.indexOf('/*', start);
-  const source = journalSource.slice(start, end);
-  const localTrade = { id: 7, symbol: 'NQ', pnl: -25 };
-  const cloudTrade = { id: 7, _uuid: 'uuid-cloud', symbol: 'ES', pnl: 40 };
-  const context = vm.createContext({
-    window: {
-      SB: {
-        getUser: async () => ({ id: 'user-a' }),
-        loadTrades: async () => [cloudTrade],
-        loadAccounts: async () => [],
-        loadPlaybooks: async () => [],
-      },
-      ETUserStorage: {
-        getScope: () => 'user-a',
-        preserveCurrentCache() {},
-      },
-      TRADES: [localTrade],
-      filteredTrades: [localTrade],
-      ACCOUNTS: [],
-    },
-    localStorage: new MockStorage([
-      ['et-trade-images', JSON.stringify({ '7': [{ id: 'local-image', data: 'local' }] })],
-    ]),
-    Promise,
-    console,
-    renderTrades() {}, populateDashboard() {}, renderAccountsPage() {}, refreshAdvAnalytics() {},
-    saveTradesToStorage() {}, saveAccounts() {}, setPbList() {},
-  });
-  vm.runInContext(source, context);
-  await vm.runInContext('reloadAppDataFromSupabase()', context);
-  const firstIds = context.window.TRADES.map(trade => trade.id);
-  assert.equal(context.window.TRADES.length, 2);
-  assert.equal(new Set(firstIds).size, 2);
-
-  await vm.runInContext('reloadAppDataFromSupabase()', context);
-  assert.equal(context.window.TRADES.length, 2);
-  assert.deepEqual(context.window.TRADES.map(trade => trade.id).sort((a, b) => a - b), firstIds.sort((a, b) => a - b));
-
-  const localResult = context.window.TRADES.find(trade => trade._syncStatus === 'unsynced');
-  assert.ok(localResult);
-  const images = JSON.parse(context.localStorage.getItem('et-trade-images'));
-  assert.deepEqual(images[String(localResult.id)].map(image => image.id), ['local-image']);
-});
-
-test('real reload: local trade with UUID missing from cloud is deleted and not uploaded', async () => {
-  const localTrade = { id: 12, _uuid: 'deleted-uuid', symbol: 'ES', pnl: 25, neverSynced: false };
-  const saveCalls = [];
-  const result = await reloadModule.reloadAppDataFromSupabase({
-    getUser: async () => ({ id: 'user-a' }),
-    loadTrades: async () => [],
-    loadAccounts: async () => [],
-    loadPlaybooks: async () => [],
-    saveAllTrades: async trades => saveCalls.push(trades),
-  }, {
-    getScope: () => 'user-a',
-    preserveCurrentCache() { return true; },
-  }, [localTrade], [], [], { warn() {}, log() {}, error() {} });
-  assert.deepEqual(result.visibleTrades, []);
-  assert.equal(saveCalls.length, 0);
-});
-
-test('real reload: no-UUID local trade matching cloud id and content shows once', async () => {
-  const localTrade = { id: 12, symbol: 'ES', pnl: 25, date: '2026-12-23', neverSynced: false };
-  const cloudTrade = { id: 12, _uuid: 'cloud-uuid', symbol: 'ES', pnl: 25, date: '2026-12-23' };
-  const saveCalls = [];
-  const result = await reloadModule.reloadAppDataFromSupabase({
-    getUser: async () => ({ id: 'user-a' }),
-    loadTrades: async () => [cloudTrade],
-    loadAccounts: async () => [],
-    loadPlaybooks: async () => [],
-    saveAllTrades: async trades => saveCalls.push(trades),
-  }, {
-    getScope: () => 'user-a',
-    preserveCurrentCache() { return true; },
-  }, [localTrade], [], [], { warn() {}, log() {}, error() {} });
-  assert.equal(result.visibleTrades.length, 1);
-  assert.equal(result.visibleTrades[0]._uuid, 'cloud-uuid');
-  assert.equal(saveCalls.length, 0);
-  assert.deepEqual(normalizedTradeForTest(result.visibleTrades[0]), normalizedTradeForTest(cloudTrade));
-});
-
-test('real reload twice is deterministic for colliding unsynced trade', async () => {
-  const sb = {
-    getUser: async () => ({ id: 'user-a' }),
-    loadTrades: async () => [{ id: 7, _uuid: 'cloud-7', symbol: 'ES', pnl: 40 }],
-    loadAccounts: async () => [],
-    loadPlaybooks: async () => [],
-  };
-  const storage = {
-    getScope: () => 'user-a',
-    preserveCurrentCache() { return true; },
-    remapTradeImages() {},
-  };
-  const localTrade = { id: 7, symbol: 'NQ', pnl: -25, neverSynced: true };
-  const first = await reloadModule.reloadAppDataFromSupabase(sb, storage, [localTrade], [], [], { warn() {}, log() {}, error() {} });
-  const second = await reloadModule.reloadAppDataFromSupabase(sb, storage, first.visibleTrades, [], [], { warn() {}, log() {}, error() {} });
-  assert.equal(first.visibleTrades.length, 2);
-  assert.equal(second.visibleTrades.length, 2);
-  assert.deepEqual(second.visibleTrades.map(trade => trade.id).sort((a, b) => a - b), first.visibleTrades.map(trade => trade.id).sort((a, b) => a - b));
 });
 
